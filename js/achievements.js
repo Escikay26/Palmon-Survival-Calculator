@@ -575,6 +575,16 @@ function hasAchievementPlanChanges() {
 }
 
 
+function completeAchievementPlan() {
+  if(buildMode!=="plan"||!hasAchievementPlanChanges()||getAvailableTokens()<0)return;
+  if(!confirm("Confirm that all planned Achievement changes have been completed in game?"))return;
+  ownedTokens=getAvailableTokens();
+  plannerState.current=createAchievementBudgetSnapshot();
+  plannerState.planned=copyProgress(plannerState.current);
+  plannerState.ownedTokens=ownedTokens;
+  showProgress("current");saveState();render();
+}
+
 function resetAchievementPlan() {
   dependencyNotice = "";
 
@@ -1371,6 +1381,8 @@ function renderSummary() {
     document.querySelectorAll("#page-achievements .filter-button").forEach(button =>
       button.classList.toggle("active", button.dataset.filter === selectedFilter));
   }
+  const complete = document.getElementById("achievements-complete-plan");
+  if(complete){complete.hidden=!planning;complete.disabled=!hasAchievementPlanChanges()||balance<0;}
   const reset = document.getElementById("achievements-reset-plan-button");
   reset.hidden = !planning;
   reset.disabled = !hasAchievementPlanChanges();
@@ -1871,6 +1883,7 @@ function addUnlockListeners() {
 // =============================
 
 function addBuildModeListeners() {
+  document.getElementById("achievements-complete-plan")?.addEventListener("click",completeAchievementPlan);
   document.getElementById("owned-tokens").addEventListener("input", event => {
     const value = Number(event.target.value);
     ownedTokens = Math.max(0, Number.isFinite(value) ? Math.floor(value) : 0);
