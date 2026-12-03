@@ -18,7 +18,9 @@ const TEAM_STORAGE_KEY =
   "teamPlanner";
 
 
+const ACHIEVEMENT_V2_KEY = "achievementPlannerV2";
 const PLANNER_STORAGE_KEYS = [
+  ACHIEVEMENT_V2_KEY,
   ACHIEVEMENT_STORAGE_KEY,
   EQUIPMENT_STORAGE_KEY,
   BOSS_PALMON_STORAGE_KEY,
@@ -32,6 +34,7 @@ const PLANNER_STORAGE_KEYS = [
 // =============================
 
 export function clearAchievementState() {
+  localStorage.removeItem(ACHIEVEMENT_V2_KEY);
   localStorage.removeItem(
     ACHIEVEMENT_STORAGE_KEY
   );
@@ -281,7 +284,7 @@ export function migrateAchievementPlannerState(value) {
 export function loadAchievementPlannerState() {
   try {
     return migrateAchievementPlannerState(
-      JSON.parse(localStorage.getItem(ACHIEVEMENT_STORAGE_KEY))
+      JSON.parse(localStorage.getItem(ACHIEVEMENT_V2_KEY) || localStorage.getItem(ACHIEVEMENT_STORAGE_KEY))
     );
   } catch (error) {
     console.error("Could not load achievement planner save.", error);
@@ -296,7 +299,7 @@ export function saveAchievementPlannerState(state) {
     throw new TypeError("Expected achievement planner schema version 2.");
   }
   localStorage.setItem(
-    ACHIEVEMENT_STORAGE_KEY,
+    ACHIEVEMENT_V2_KEY,
     JSON.stringify(migrateAchievementPlannerState(state))
   );
 }
@@ -868,7 +871,9 @@ export function loadBossPalmonState() {
 
       bosses:
         data.bosses ||
-        {}
+        {},
+      current: data.current || null,
+      planned: data.planned || null
 
     };
 
@@ -957,7 +962,9 @@ export function loadResearchState() {
 
       levels:
         data.levels ||
-        {}
+        {},
+      current: data.current || null,
+      planned: data.planned || null
 
     };
 
@@ -1005,4 +1012,30 @@ export function saveResearchState(
 
   }
 
+}
+
+export function exportPlannerBackup() {
+  const saves = {};
+  for (const key of PLANNER_STORAGE_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) saves[key] = JSON.parse(raw);
+  }
+  return { format: "palmon-calculator", version: 1, exportedAt: new Date().toISOString(), saves };
+}
+
+export function importPlannerBackup(backup) {
+  if (backup?.format !== "palmon-calculator" || backup.version !== 1 ||
+      !backup.saves || typeof backup.saves !== "object" || Array.isArray(backup.saves)) throw new Error("Unsupported backup format.");
+  const entries = Object.entries(backup.saves);
+  if (!entries.length || entries.some(([key,value]) => !PLANNER_STORAGE_KEYS.includes(key) || !value || typeof value !== "object" || Array.isArray(value))) throw new Error("Invalid backup contents.");
+  const previous = new Map(PLANNER_STORAGE_KEYS.map(key => [key, localStorage.getItem(key)]));
+  try {
+    for (const key of PLANNER_STORAGE_KEYS) localStorage.removeItem(key);
+    for (const [key,value] of entries) localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    for (const [key,value] of previous) {
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value);
+    }
+    throw error;
+  }
 }
