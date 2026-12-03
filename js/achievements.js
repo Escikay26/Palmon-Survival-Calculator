@@ -1348,6 +1348,24 @@ function renderSummary() {
   document.getElementById("achievement-balance-label").textContent =
     balance < 0 ? "Needed" : "Available";
   document.getElementById("owned-tokens").value = ownedTokens;
+  const overlay = document.getElementById("achievement-token-overlay");
+  const netCost = cost - budgetBaseCost;
+  overlay.hidden = !planning;
+  overlay.classList.toggle("is-needed", balance < 0);
+  document.getElementById("page-achievements").classList.toggle("has-token-overlay", planning);
+  document.getElementById("achievement-overlay-label").textContent =
+    balance < 0 ? "UR Tokens needed" : "UR Tokens available";
+  document.getElementById("achievement-overlay-value").textContent = formatNumber(Math.abs(balance));
+  document.getElementById("achievement-overlay-cost-label").textContent =
+    netCost < 0 ? "Net refund" : "Net plan cost";
+  document.getElementById("achievement-overlay-cost").textContent = formatNumber(Math.abs(netCost));
+  document.getElementById("achievement-overlay-reset").disabled = !hasAchievementPlanChanges();
+  document.getElementById("achievement-changed-filter").hidden = !planning;
+  if (!planning && selectedFilter === "changed") {
+    selectedFilter = "all";
+    document.querySelectorAll("#page-achievements .filter-button").forEach(button =>
+      button.classList.toggle("active", button.dataset.filter === selectedFilter));
+  }
   const reset = document.getElementById("achievements-reset-plan-button");
   reset.hidden = !planning;
   reset.disabled = !hasAchievementPlanChanges();
@@ -1416,8 +1434,8 @@ function renderAchievements() {
 
       const canMarkAsUnlocked = !unlocked && prerequisiteMet;
 
-      const trulyLocked =
-        !unlocked;
+      const trulyLocked = !unlocked;
+      if (selectedFilter === "changed" && !isAchievementChanged(achievement.name)) return;
 
 
       const planComparison =
@@ -1476,8 +1494,8 @@ function renderAchievements() {
         );
 
 
-      row.className =
-        "achievement";
+      row.className = "achievement";
+      if (isAchievementChanged(achievement.name)) row.classList.add("achievement-changed");
 
 
       if (
@@ -1574,7 +1592,7 @@ function renderAchievements() {
           ? "Automatically upgrades prerequisite achievements" : "";
         buttons += `
           <button class="level-button ${unlocked && currentLevel === level ? "active" : ""}"
-            data-name="${achievement.name}" data-level="${level}"
+            data-name="${achievement.name}" data-level="${level}" aria-pressed="${unlocked && currentLevel === level}"
             ${disabled ? "disabled" : ""}
             ${buttonTitle ? `title="${buttonTitle}"` : ""}>
             ${level}
@@ -1703,7 +1721,7 @@ function renderAchievements() {
 
       row.innerHTML = `
 
-        <div>
+        <div class="achievement-details">
 
           <div class="achievement-name">
             ${achievement.name}
@@ -1761,8 +1779,8 @@ function renderAchievements() {
         </div>
 
 
-        <div class="levels">
-          ${buttons}
+        <div class="achievement-level-controls">
+          <div class="levels" role="group" aria-label="Achievement level">${buttons}</div>
         </div>
 
 
@@ -1789,6 +1807,7 @@ function renderAchievements() {
   );
 
 
+  document.getElementById("achievement-empty-list").hidden = container.children.length !== 0;
   addLevelListeners();
 
   addUnlockListeners();
@@ -1855,6 +1874,7 @@ function addBuildModeListeners() {
   });
   document.getElementById("achievements-reset-plan-button")
     .addEventListener("click", resetAchievementPlan);
+  document.getElementById("achievement-overlay-reset").addEventListener("click", resetAchievementPlan);
   document.querySelectorAll("#page-achievements .build-mode-button").forEach(button => {
     button.addEventListener("click", () => {
       const view = button.dataset.buildMode;
@@ -1873,7 +1893,7 @@ function addFilterListeners() {
 
   document
     .querySelectorAll(
-      ".filter-button"
+      "#page-achievements .filter-button"
     )
     .forEach(
       button => {
@@ -1888,7 +1908,7 @@ function addFilterListeners() {
 
             document
               .querySelectorAll(
-                ".filter-button"
+                "#page-achievements .filter-button"
               )
               .forEach(
                 filterButton => {
