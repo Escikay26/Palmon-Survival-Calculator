@@ -183,6 +183,10 @@ function saveState() {
     plannerState.planned = snapshot;
   }
   plannerState.ownedTokens = ownedTokens;
+  // Refresh the baseline immediately after editing actual progress.
+  budgetBaseLevels = { ...plannerState.current.levels };
+  budgetBaseUnlocked = { ...plannerState.current.unlocked };
+  budgetBaseCost = getAchievementProgressCost(achievements, plannerState.current);
   saveAchievementPlannerState(plannerState);
 }
 
@@ -205,6 +209,9 @@ function showProgress(view) {
 
 function loadSavedState() {
   plannerState = loadAchievementPlannerState();
+  // Normalize both snapshots before displaying or comparing them.
+  plannerState.current = normalizeAchievementDependencies(achievements, plannerState.current);
+  plannerState.planned = normalizeAchievementDependencies(achievements, plannerState.planned);
   ownedTokens = plannerState.ownedTokens;
   showProgress("current");
 }
@@ -225,10 +232,7 @@ function getLevel(
   name
 ) {
 
-  return (
-    selectedLevels[name] ||
-    0
-  );
+  return Number(selectedLevels[name]) || 0;
 
 }
 
@@ -1338,10 +1342,11 @@ function renderSummary() {
   const cost = calculateTotalCost();
   const planning = buildMode === "plan";
   const balance = planning ? getAvailableTokens() : ownedTokens;
+  const displayedCost = planning ? cost - budgetBaseCost : cost;
   document.getElementById("build-cost").textContent =
-    `${formatNumber(planning ? cost - budgetBaseCost : cost)} UR Tokens`;
+    `${formatNumber(Math.abs(displayedCost))} UR Tokens`;
   document.getElementById("achievement-cost-label").textContent =
-    planning ? "Net plan cost" : "Tokens invested";
+    planning ? (displayedCost < 0 ? "Net refund" : "Net plan cost") : "Tokens invested";
   const available = document.getElementById("available-tokens");
   available.textContent = `${formatNumber(Math.abs(balance))} UR Tokens`;
   available.style.color = balance < 0 ? "#ef7777" : "";
