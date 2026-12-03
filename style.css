@@ -13620,3 +13620,29 @@ button.team-traits-selected-card {
   .achievement-token-cost strong { font-size: 14px; }
   #achievement-overlay-reset { font-size: 12px; padding: 7px 9px; }
 }
+
+
+/* Overview hub: quiet resource summary and direct tool navigation. */
+#page-overview .hub-resources,
+#page-overview .hub-tools { margin: 0 0 24px; }
+#page-overview h3 { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
+#page-overview .hub-resources > p { font-size: 13px; color: var(--muted); margin: 0 0 16px; }
+.hub-resource-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.hub-resource { padding: 16px; border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); min-width: 0; }
+.hub-resource span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+.hub-resource strong { display: block; margin-top: 5px; font-size: clamp(20px,3vw,28px); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hub-tool-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.hub-tool { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 100px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); text-align: left; cursor: pointer; }
+.hub-tool strong { display: block; font-size: 17px; font-weight: 700; }
+.hub-tool small { display: block; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.hub-arrow { color: var(--primary); font-size: 22px; }
+.hub-tool:hover { border-color: var(--primary); background: var(--surface-soft); }
+.hub-tool:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.hub-storage-note { font-size: 12px; color: var(--muted); margin: 24px 0 0; }
+@media (max-width: 600px) {
+  .hub-resource-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .hub-resource:last-child { grid-column: 1 / -1; }
+  .hub-resource { padding: 12px; }
+  .hub-tool-grid { grid-template-columns: 1fr; gap: 8px; }
+  .hub-tool { min-height: 78px; padding: 14px; }
+}
