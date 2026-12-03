@@ -13,6 +13,7 @@ let researchTrees = [];
 let selectedTreeKey = null;
 
 let selectedLevels = {};
+let researchCurrent = {}, researchPlanned = {}, researchView = 'current';
 
 let nodeMap = new Map();
 
@@ -245,7 +246,9 @@ function loadState() {
 
 
   selectedLevels =
-    saved.levels || {};
+    { ...(saved.current || saved.levels || {}) };
+  researchCurrent = {...selectedLevels};
+  researchPlanned = {...(saved.planned || selectedLevels)};
 
 
   selectedTreeKey =
@@ -274,17 +277,15 @@ function loadState() {
 
 
 function saveState() {
-
-  saveResearchState({
-
-    selectedTreeKey,
-    levels:
-      selectedLevels
-
-  });
-
+  if(researchView==="current"){
+    for(const key of new Set([...Object.keys(researchCurrent),...Object.keys(selectedLevels)])){
+      if((researchPlanned[key]||0)===(researchCurrent[key]||0)) researchPlanned[key]=selectedLevels[key]||0;
+      else researchPlanned[key]=Math.max(selectedLevels[key]||0,researchPlanned[key]||0);
+    }
+    researchCurrent={...selectedLevels};
+  }else researchPlanned={...selectedLevels};
+  saveResearchState({selectedTreeKey,levels:researchCurrent,current:researchCurrent,planned:researchPlanned});
 }
-
 
 // =============================
 // HELPERS
@@ -2262,9 +2263,8 @@ function renderTreeNode(
       </h3>
 
 
-      ${renderNodeInfo(
-        node
-      )}
+      ${researchView==='plan' ? `<p class="research-plan-level">Current ${researchCurrent[node.key]||0} → Planned ${current}</p>` : ''}
+      ${renderNodeInfo(node)}
 
 
       <div class="research-tree-node-controls">
@@ -3237,6 +3237,20 @@ function renderResearchStats() {
 // RENDER
 // =============================
 
+function renderResearchPlanning(tree) {
+  const planning=researchView==="plan";
+  const costs={}, effects=new Map();let seconds=0,power=0,changed=0;
+  if(planning)for(const t of researchTrees)for(const node of t.nodes){
+    const from=Number(researchCurrent[node.key])||0,to=Number(selectedLevels[node.key])||0;
+    if(to<=from)continue;changed++;
+    for(const level of node.levels||[])if(level.level>from&&level.level<=to){
+      for(const [name,value] of Object.entries(level.cost||{}))costs[name]=(costs[name]||0)+(Number(value)||0);
+      seconds+=Number(level.researchTimeSeconds)||0;power+=Number(level.power)||0;
+    }
+  }
+  return `<section class="shared-planner"><div class="build-mode-toggle"><button type="button" class="build-mode-button ${!planning?"active":""}" data-research-view="current">Current Progress</button><button type="button" class="build-mode-button ${planning?"active":""}" data-research-view="plan">Upgrade Plan</button></div>
+  ${planning?`<p>${changed} changed nodes across all trees. Costs are raw totals before speed bonuses or discounts.</p><div class="shared-plan-actions"><button data-research-reset-plan>Reset Plan</button><button data-research-complete>Mark as Completed</button></div><div class="hub-resource-grid">${Object.entries(costs).map(([name,value])=>`<div class="hub-resource"><span>${escapeHTML(name)}</span><strong>${Number(value).toLocaleString("en-US")}</strong></div>`).join("")}<div class="hub-resource"><span>Base research time (hours)</span><strong>${(seconds/3600).toFixed(1)}</strong></div></div>`:""}</section>`;
+}
 function render() {
 
   const root =
@@ -3277,6 +3291,7 @@ function render() {
 
   root.innerHTML = `
 
+    ${renderResearchPlanning(tree)}
     ${renderTreeSelector()}
 
 
@@ -3427,10 +3442,7 @@ function changeNodeLevel(
   }
 
 
-  setLevel(
-    nodeKey,
-    target
-  );
+  setLevel(nodeKey, researchView==='plan' ? Math.max(target,researchCurrent[nodeKey]||0) : target);
 
 
   normalizeAllLevels();
@@ -3513,9 +3525,7 @@ function resetCurrentTree() {
   tree.nodes.forEach(
     node => {
 
-      selectedLevels[
-        node.key
-      ] = 0;
+      selectedLevels[node.key] = researchView==='plan' ? researchCurrent[node.key]||0 : 0;
 
     }
   );
@@ -3673,6 +3683,13 @@ function jumpToResearchNode(
 // =============================
 
 function addRenderedListeners() {
+  document.querySelectorAll("[data-research-view]").forEach(button=>button.addEventListener("click",()=>{
+    researchView=button.dataset.researchView;selectedLevels={...(researchView==="plan"?researchPlanned:researchCurrent)};
+    if(researchView==="plan")for(const [key,value] of Object.entries(researchCurrent))selectedLevels[key]=Math.max(value,selectedLevels[key]||0);
+    normalizeAllLevels();render();
+  }));
+  document.querySelector("[data-research-reset-plan]")?.addEventListener("click",()=>{selectedLevels={...researchCurrent};saveState();render();});
+  document.querySelector("[data-research-complete]")?.addEventListener("click",()=>{if(!confirm("Confirm all planned research has been completed in game?"))return;researchCurrent={...selectedLevels};researchPlanned={...selectedLevels};researchView="current";saveState();render();});
 
   document
     .querySelectorAll(
