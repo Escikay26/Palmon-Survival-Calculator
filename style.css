@@ -13423,3 +13423,95 @@ button.team-traits-selected-card {
   }
 
 }
+
+
+/* Achievement comparison: equal visual weight for flat and percentage bonuses. */
+#page-achievements .achievement-stat-value {
+  display: block;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+#page-achievements .achievement-stat-comparison-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#page-achievements .achievement-stat-comparison-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+#page-achievements .achievement-stat-comparison-group {
+  margin-bottom: 16px;
+}
+#page-achievements .achievement-stat-comparison-group h3 {
+  font-size: 13px;
+  margin: 0 0 8px;
+  color: var(--text-soft);
+}
+#page-achievements .achievement-stat-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+#page-achievements .achievement-stat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#page-achievements .achievement-stat-table th,
+#page-achievements .achievement-stat-table td {
+  padding: 10px 12px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+#page-achievements .achievement-stat-table th:first-child {
+  text-align: left;
+  white-space: normal;
+}
+#page-achievements .achievement-stat-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+#page-achievements .achievement-stat-table tbody th {
+  font-weight: 600;
+}
+#page-achievements .achievement-stat-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+#page-achievements .achievement-stat-table small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+#page-achievements .achievement-stat-table .stat-gain {
+  color: #18764a;
+  font-weight: 650;
+}
+#page-achievements .achievement-stat-table .stat-loss {
+  color: #b52e35;
+  font-weight: 650;
+}
+#page-achievements .achievement-stat-table .stat-unchanged {
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  #page-achievements .achievement-stat-table { font-size: 12px; }
+  #page-achievements .achievement-stat-table th,
+  #page-achievements .achievement-stat-table td { padding: 8px 6px; }
+}
