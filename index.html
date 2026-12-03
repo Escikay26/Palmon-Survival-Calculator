@@ -73,6 +73,7 @@
         Research
       </button>
 
+    <button class="nav-button" data-page="optimizer">Upgrade Optimizer</button>
     </div>
   </nav>
 
@@ -103,10 +104,10 @@
           <button type="button" class="hub-tool" data-page="achievements"><span><strong>Achievements</strong><small>Plan upgrades and redistribute UR Tokens.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
           <button type="button" class="hub-tool" data-page="equipment"><span><strong>Equipment</strong><small>Manage your gear, Ascension and Enhancement.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
           <button type="button" class="hub-tool" data-page="boss-palmon"><span><strong>Boss Palmon</strong><small>Explore boss progression and bonuses.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
-          <button type="button" class="hub-tool" data-page="research"><span><strong>Research</strong><small>Track your research trees and upgrades.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="research"><span><strong>Research</strong><small>Track your research trees and upgrades.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button><button type="button" class="hub-tool" data-page="optimizer"><span><strong>Upgrade Optimizer</strong><small>Compare upgrades within your resources.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
         </div>
       </section>
-      <p class="hub-storage-note">Your progress is saved locally in this browser.</p>
+      <section class="shared-planner"><h3>Save &amp; Backup</h3><p>Your progress is saved locally in this browser. Download a backup before changing devices.</p><div class="shared-plan-actions"><button type="button" id="backup-export">Export Backup</button><button type="button" id="backup-import">Import Backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div><p id="backup-status" role="status"></p></section>
     </section>
 
     <!-- ============================= -->
@@ -244,6 +245,7 @@
           >
             Reset Plan
           </button>
+          <button type="button" class="reset-button" id="achievements-complete-plan" hidden>Mark as Completed</button>
 
         </div>
 
@@ -476,6 +478,7 @@
 </section>
 
 
+  <section id="page-optimizer" class="app-page"><div class="page-header"><h2>Upgrade Optimizer</h2><p>Compare affordable upgrades based on your chosen stat priorities.</p></div><div id="optimizer-root"></div></section>
   </main>
 
   <footer class="site-footer">
