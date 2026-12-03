@@ -1256,212 +1256,75 @@ function renderExtraEffects(
 }
 
 
-function renderPlanComparison(
-  item,
-  definition,
-  plannedStats
-) {
-  if (
-    buildMode !==
-    "budget"
-  ) {
-    return "";
-  }
-
-  const baseItem =
-    getBudgetBaseItem(
-      item.instanceId
-    );
-
-  if (!baseItem) {
-    return "";
-  }
-
-  const baseStats =
-    getEquipmentStats({
-      equipmentData,
-      equipmentId:
-        definition.id,
-      level:
-        baseItem.enhancementLevel,
-      ascension:
-        baseItem.ascensionLevel
-    });
-
-  const baseStatMap =
-    Object.fromEntries(
-      baseStats.mainStats.map(
-        stat => [
-          stat.stat,
-          stat
-        ]
-      )
-    );
-
-  const statChanges =
-    plannedStats.mainStats
-      .map(
-        stat => {
-
-          const baseStat =
-            baseStatMap[
-              stat.stat
-            ];
-
-          const delta =
-            stat.value -
-            (
-              baseStat?.value ||
-              0
-            );
-
-          if (
-            Math.abs(
-              delta
-            ) < 0.000001
-          ) {
-            return "";
-          }
-
-          return `
-            <div class="equipment-plan-stat">
-              <span>
-                ${
-                  EQUIPMENT_STAT_NAMES[
-                    stat.stat
-                  ] ||
-                  stat.stat
-                }
-              </span>
-
-              <strong class="${
-                delta >= 0
-                  ? "positive"
-                  : "negative"
-              }">
-                ${
-                  stat.unit ===
-                    "percent"
-                    ? formatSignedNumber(
-                        delta,
-                        "%"
-                      )
-                    : formatSignedNumber(
-                        delta
-                      )
-                }
-              </strong>
-            </div>
-          `;
-
-        }
-      )
-      .filter(
-        Boolean
-      )
-      .join("");
-
-  const baseCost =
-    getItemCost(
-      baseItem
-    );
-
-  const plannedCost =
-    getItemCost(
-      item
-    );
-
-  const xpDelta =
-    plannedCost
-      .enhancementXp -
-    baseCost
-      .enhancementXp;
-
-  const pearlDelta =
-    plannedCost
-      .opusPearls -
-    baseCost
-      .opusPearls;
-
-  const changed =
-    item.enhancementLevel !==
-      baseItem.enhancementLevel ||
-    item.ascensionLevel !==
-      baseItem.ascensionLevel;
-
-  if (!changed) {
-    return "";
-  }
-
-  return `
-    <div class="equipment-plan-comparison changed">
-
-      <div class="equipment-plan-header">
-
-        <div>
-          <span class="equipment-card-section-label">
-            Current → Planned
-          </span>
-
-          <strong>
-            Lv${baseItem.enhancementLevel}
-            ·
-            ${getEquipmentAscensionLabel(
-              equipmentData,
-              baseItem.ascensionLevel
-            )}
-            →
-            Lv${item.enhancementLevel}
-            ·
-            ${getEquipmentAscensionLabel(
-              equipmentData,
-              item.ascensionLevel
-            )}
-          </strong>
-        </div>
-
-        <button
-          type="button"
-          class="equipment-plan-reset-item"
-          data-equipment-reset-item="${item.instanceId}"
-        >
-          Reset Item
-        </button>
-
-      </div>
-
-
-      <div class="equipment-plan-stat-list">
-        ${statChanges}
-      </div>
-
-
-      <div class="equipment-plan-costs">
-
-        <span>
-          XP
-          <strong>
-            ${formatSignedNumber(
-              xpDelta
-            )}
-          </strong>
-        </span>
-
-        <span>
-          Opus Pearls
-          <strong>
-            ${formatSignedNumber(
-              pearlDelta
-            )}
-          </strong>
-        </span>
-
-      </div>
-
-    </div>
-  `;
+// Keep main stats and extra effects separate; aggregate only identical stat/unit pairs.
+export function compareEquipmentStatRows(current, planned) {
+  const aggregate = values => {
+    const map = new Map();
+    for (const entry of values || []) {
+      const unit = entry.unit === "percent" ? "percent" : "flat";
+      const key = entry.stat + "|" + unit;
+      const row = map.get(key) || { stat: entry.stat, unit, value: 0 };
+      row.value += Number(entry.value) || 0;
+      map.set(key, row);
+    }
+    return map;
+  };
+  const before = aggregate(current), after = aggregate(planned);
+  return [...new Set([...before.keys(), ...after.keys()])].map(key => {
+    const row = after.get(key) || before.get(key);
+    const currentValue = before.get(key)?.value || 0;
+    const plannedValue = after.get(key)?.value || 0;
+    return { stat: row.stat, unit: row.unit, current: currentValue, planned: plannedValue,
+      delta: Number((plannedValue - currentValue).toFixed(8)) };
+  });
 }
 
+function renderEquipmentComparisonTable(title, current, planned) {
+  const rows = compareEquipmentStatRows(current, planned);
+  if (!rows.length) return `<div class="equipment-comparison-group"><h5>${title}</h5><p class="equipment-baseline-note">No effects yet.</p></div>`;
+  return `<div class="equipment-comparison-group"><h5>${title}</h5>
+    <div class="equipment-comparison-scroll"><table class="equipment-comparison-table">
+      <thead><tr><th scope="col">Stat</th><th scope="col">Current</th><th scope="col">Planned</th><th scope="col">Change</th></tr></thead>
+      <tbody>${rows.map(row => {
+        const suffix = row.unit === "percent" ? "%" : "";
+        const label = EQUIPMENT_STAT_NAMES[row.stat] || row.stat;
+        const bothUnits = rows.some(other => other.stat === row.stat && other.unit !== row.unit);
+        return `<tr><th scope="row">${label}${bothUnits ? ' <small>' + (suffix || "Flat") + '</small>' : ""}</th>
+          <td>${formatNumber(row.current)}${suffix}</td><td>${formatNumber(row.planned)}${suffix}</td>
+          <td class="${row.delta > 0 ? "stat-gain" : row.delta < 0 ? "stat-loss" : ""}">${row.delta ? formatSignedNumber(row.delta, suffix) : "—"}</td></tr>`;
+      }).join("")}</tbody>
+    </table></div></div>`;
+}
+
+function renderPlanComparison(item, definition, plannedStats) {
+  if (buildMode !== "budget") return "";
+  const baseItem = getBudgetBaseItem(item.instanceId);
+  if (!baseItem) return "";
+  const baseStats = getEquipmentStats({ equipmentData, equipmentId: definition.id, level: baseItem.enhancementLevel, ascension: baseItem.ascensionLevel });
+  const baseCost = getItemCost(baseItem), plannedCost = getItemCost(item);
+  return `<div class="equipment-comparison-panel">
+    <div class="equipment-plan-header"><div><span class="equipment-card-section-label">Current → Planned</span>
+      <strong>Lv${baseItem.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, baseItem.ascensionLevel)} → Lv${item.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, item.ascensionLevel)}</strong></div>
+      <button type="button" class="equipment-plan-reset-item" data-equipment-reset-item="${item.instanceId}" ${isEquipmentItemChanged(item) ? "" : "disabled"}>Reset Item</button></div>
+    ${renderEquipmentComparisonTable("Main Stats", baseStats.mainStats, plannedStats.mainStats)}
+    ${renderEquipmentComparisonTable("Ascension Extra Effects", baseStats.extraEffects, plannedStats.extraEffects)}
+    <p class="equipment-baseline-note">Extra effects are shown separately. Red stars replace corresponding Gold star effects.</p>
+    <div class="equipment-plan-costs"><span>Opus Pearls <strong>${formatSignedNumber(plannedCost.opusPearls - baseCost.opusPearls)}</strong></span>
+      <span>Enhancement XP <strong>${formatSignedNumber(plannedCost.enhancementXp - baseCost.enhancementXp)}</strong></span></div>
+  </div>`;
+}
+
+function renderEquipmentResourceOverlay(available, planDelta) {
+  if (buildMode !== "budget") return "";
+  const balance = (label, value, cost) => `<div class="equipment-overlay-balance ${value < 0 ? "is-needed" : ""}">
+    <span>${label} ${value < 0 ? "needed" : "available"}</span><strong>${formatNumber(Math.abs(value))}</strong>
+    <small>Plan cost: ${formatNumber(cost)}</small></div>`;
+  return `<aside class="equipment-resource-overlay" aria-label="Equipment plan resources" role="status" aria-atomic="true">
+    ${balance("Opus Pearls", available.opusPearls, planDelta.opusPearls)}
+    ${balance("Enhancement XP", available.enhancementXp, planDelta.enhancementXp)}
+    <button type="button" class="equipment-reset-plan-button" data-equipment-reset-plan ${items.some(isEquipmentItemChanged) ? "" : "disabled"}>Reset Plan</button>
+  </aside>`;
+}
 
 function renderInventorySummary() {
   const rarityCounts =
@@ -1638,7 +1501,7 @@ function renderItemCard(item) {
             <div><small>Next star</small><strong>${nextAscensionCost === null ? "MAX" : formatNumber(nextAscensionCost) + " Pearls"}</strong></div>
           </div>
         </section>
-        <div class="equipment-current-stats">
+        ${planning ? renderPlanComparison(item, definition, stats) : `        <div class="equipment-current-stats">
           <span class="equipment-card-section-label">${planning ? "Planned Main Stats" : "Current Main Stats"}</span>
           <div class="equipment-stat-list">${renderMainStats(stats.mainStats)}</div>
         </div>
@@ -1647,7 +1510,8 @@ function renderItemCard(item) {
           <div class="equipment-extra-list">${renderExtraEffects(stats.extraEffects)}</div>
           <p class="equipment-baseline-note">Red stars replace the corresponding Gold star effects.</p>
         </div>
-        ${renderPlanComparison(item, definition, stats)}
+
+`}
         <details class="equipment-enhancement-details" data-equipment-enhancement-details="${item.instanceId}" ${openEnhancementIds.has(item.instanceId) ? "open" : ""}>
           <summary>Enhancement <span>Lv. ${item.enhancementLevel}</span></summary>
                 <div class="equipment-control-section equipment-enhancement-body">
@@ -1852,6 +1716,7 @@ function render() {
   const ownedEnhancementXp =
     getOwnedEnhancementXp();
 
+  document.getElementById("page-equipment")?.classList.toggle("has-equipment-overlay", buildMode === "budget");
   root.innerHTML = `
 
     <section class="build-settings equipment-build-settings">
@@ -2167,6 +2032,7 @@ function render() {
       ${renderCompactInventory()}
 
     </section>
+    ${renderEquipmentResourceOverlay(available, planDelta)}
 
   `;
 
@@ -2420,20 +2286,9 @@ function addListeners() {
     );
 
 
-  const resetPlanButton =
-    document.querySelector(
-      "[data-equipment-reset-plan]"
-    );
-
-  if (resetPlanButton) {
-    resetPlanButton.addEventListener(
-      "click",
-      () => {
-        resetPlan();
-      }
-    );
-  }
-
+  document.querySelectorAll("[data-equipment-reset-plan]").forEach(button => {
+    button.addEventListener("click", () => resetPlan());
+  });
 
   document
     .querySelectorAll(
