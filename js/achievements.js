@@ -1266,9 +1266,9 @@ export function compareAchievementStats(current, planned) {
 
 let changedStatsOnly = true;
 
-function signedStat(value, unit, delta = false) {
+function signedStat(value, unit) {
   return (value > 0 ? "+" : "") + formatNumber(value) +
-    (unit === "percent" ? (delta ? " pp" : "%") : "");
+    (unit === "percent" ? "%" : "");
 }
 
 function renderStatGroup(title, stats, baseline = null) {
@@ -1287,7 +1287,7 @@ function renderStatGroup(title, stats, baseline = null) {
                 ${["attack","defense","hp"].includes(row.key) ? '<small>' + (row.unit === "flat" ? "Flat" : "%") + '</small>' : ""}
               </th><td>${signedStat(row.before,row.unit)}</td>
               <td>${signedStat(row.after,row.unit)}</td>
-              <td class="${row.delta > 0 ? "stat-gain" : row.delta < 0 ? "stat-loss" : "stat-unchanged"}">${row.delta ? signedStat(row.delta,row.unit,true) : "—"}</td></tr>
+              <td class="${row.delta > 0 ? "stat-gain" : row.delta < 0 ? "stat-loss" : "stat-unchanged"}">${row.delta ? signedStat(row.delta,row.unit) : "—"}</td></tr>
             `).join("")}</tbody>
           </table>
         </div>
@@ -1322,7 +1322,7 @@ function renderStats() {
   container.innerHTML = (planning ? `
     <div class="achievement-stat-comparison-controls">
       <label><input id="achievement-changed-stats-only" type="checkbox" ${changedStatsOnly ? "checked" : ""}> Changed only</label>
-      <span>pp = percentage points</span>
+      
     </div>` : "") + (html || `<div class="stat-card"><span class="stat-name">${planning && changedStatsOnly ? "No stat changes yet." : "No stats selected yet."}</span></div>`);
   document.getElementById("achievement-changed-stats-only")?.addEventListener("change", event => {
     changedStatsOnly = event.target.checked;
