@@ -18,7 +18,7 @@
 
       <div>
         <h1>Palmon Calculator</h1>
-        <p>Plan your progression, stats and Palmon team.</p>
+        <p>Plan your progression and compare upgrades.</p>
       </div>
 
       <button
@@ -82,53 +82,32 @@
   <main class="container">
 
 
-    <!-- ============================= -->
-    <!-- OVERVIEW / TEAMS -->
-    <!-- ============================= -->
-
-    <section
-      id="page-overview"
-      class="app-page active"
-    >
-
-      <div class="page-header page-header-with-action">
-
-        <div>
-
-          <h2>
-            Overview
-          </h2>
-
-          <p>
-            Build your Palmon teams, assign Equipment
-            and preview calculated Palmon stats.
-          </p>
-
-        </div>
-
-
-        <div class="page-header-actions">
-
-          <button
-            id="team-reset-button"
-            class="reset-button"
-            type="button"
-          >
-            Reset Teams
-          </button>
-
-        </div>
-
+    <!-- OVERVIEW -->
+    <section id="page-overview" class="app-page active">
+      <div class="page-header">
+        <h2>Overview</h2>
+        <p>Plan your progression and make the most of your resources.</p>
       </div>
-
-
-      <div
-        id="team-overview-root"
-      ></div>
-
+      <section class="hub-resources" aria-labelledby="hub-resources-title">
+        <h3 id="hub-resources-title">Resources invested</h3>
+        <p>Based on your saved current progress, excluding planned upgrades.</p>
+        <div class="hub-resource-grid">
+          <div class="hub-resource"><span>UR Tokens used</span><strong id="hub-ur-tokens">—</strong></div>
+          <div class="hub-resource"><span>Opus Pearls used</span><strong id="hub-opus-pearls">—</strong></div>
+          <div class="hub-resource"><span>Enhancement XP used</span><strong id="hub-enhancement-xp">—</strong></div>
+        </div>
+      </section>
+      <section class="hub-tools" aria-labelledby="hub-tools-title">
+        <h3 id="hub-tools-title">Tools</h3>
+        <div class="hub-tool-grid">
+          <button type="button" class="hub-tool" data-page="achievements"><span><strong>Achievements</strong><small>Plan upgrades and redistribute UR Tokens.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="equipment"><span><strong>Equipment</strong><small>Manage your gear, Ascension and Enhancement.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="boss-palmon"><span><strong>Boss Palmon</strong><small>Explore boss progression and bonuses.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="research"><span><strong>Research</strong><small>Track your research trees and upgrades.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+        </div>
+      </section>
+      <p class="hub-storage-note">Your progress is saved locally in this browser.</p>
     </section>
-
-
 
     <!-- ============================= -->
     <!-- ACHIEVEMENTS -->
