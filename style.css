@@ -13839,3 +13839,23 @@ button.team-traits-selected-card {
   #page-equipment .equipment-overlay-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; }
   #page-equipment.has-equipment-overlay { padding-bottom: calc(210px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Shared progression controls and optimizer */
+.shared-planner { background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin:0 0 16px; }
+.shared-planner h3,.shared-planner h4 { margin:0 0 10px; }
+.shared-planner p { font-size:13px;color:var(--text-soft);margin:10px 0; }
+.shared-plan-actions { display:flex;flex-wrap:wrap;gap:8px;margin:12px 0; }
+.shared-plan-actions button { padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-soft);color:var(--text);cursor:pointer;font-weight:650; }
+.shared-table-scroll { overflow-x:auto;border:1px solid var(--border);border-radius:8px;background:var(--card); }
+.shared-comparison { width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums; }
+.shared-comparison th,.shared-comparison td { text-align:right;padding:9px;border-bottom:1px solid var(--border); }
+.shared-comparison th:first-child { text-align:left; }
+.shared-comparison thead { background:var(--surface-soft); }
+.opt-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0; }
+.opt-fields label { display:grid;gap:4px;font-size:12px;font-weight:650; }
+.opt-fields input,.opt-fields select,#opt-mode { width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--text); }
+.opt-detail { display:block;color:var(--muted);font-weight:400; }
+.research-plan-level { color:var(--primary-dark);font-size:12px;font-weight:650; }
+#achievements-complete-plan[hidden] { display:none!important; }
+.achievement-budget-actions { gap:8px;flex-wrap:wrap; }
+@media(max-width:480px){.shared-planner{padding:12px}.shared-comparison{font-size:12px}}
