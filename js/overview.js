@@ -18,10 +18,11 @@ function loadDefinitions() {
 }
 
 export function getOverviewEquipmentCost(data, state) {
-  // Budget mode retains the actual invested resources in its original snapshot.
-  if (!Array.isArray(state.currentItems) && state.buildMode === "budget") return { ...state.budgetBaseCost };
-  return (state.currentItems || state.items).reduce((total, item) => {
-    if (!getEquipmentDefinition(data, item.equipmentId)) return total;
+  const inventory = state.currentItems || state.items.map(item => ({
+    ...item, ...(state.buildMode === "budget" ? state.budgetBaseItems?.[item.instanceId] : {})
+  }));
+  return inventory.reduce((total, item) => {
+    if (getEquipmentDefinition(data, item.equipmentId)?.rarity !== "UR") return total;
     const cost = getEquipmentInstanceCost(data, item);
     total.enhancementXp += cost.enhancementXp;
     total.opusPearls += cost.opusPearls;
