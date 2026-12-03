@@ -32,6 +32,8 @@ let palmonNameById = {};
 let items = [];
 let currentItems = [];
 let plannedItems = [];
+let archivedCurrentItems = [];
+let archivedPlannedItems = [];
 
 let buildMode =
   "unlimited";
@@ -280,7 +282,10 @@ function saveState() {
   }
   refreshEquipmentBaseline();
   saveEquipmentState({
-    items, currentItems, plannedItems, buildMode, temperitCounts,
+    items: [...items, ...(buildMode === "budget" ? archivedPlannedItems : archivedCurrentItems)],
+    currentItems: [...currentItems, ...archivedCurrentItems],
+    plannedItems: [...plannedItems, ...archivedPlannedItems],
+    buildMode, temperitCounts,
     ownedOpusPearls, budgetBaseCost, budgetBaseItems, nextInstanceId
   });
   window.dispatchEvent(new CustomEvent("equipment-state-changed"));
@@ -548,6 +553,7 @@ function loadSavedState() {
   plannedItems = data.plannedItems !== null
     ? normalizeInventory(data.plannedItems) : copyInventory(items);
   // Equipment refunds are not confirmed: preserve inventory but plan upgrades only.
+  const originalPlannedItems = copyInventory(plannedItems);
   const targets = new Map(plannedItems.map(item => [item.instanceId, item]));
   plannedItems = currentItems.map(item => {
     const target = targets.get(item.instanceId);
@@ -558,6 +564,11 @@ function loadSavedState() {
   });
   nextInstanceId = Math.max(nextInstanceId, ...currentItems.map(item =>
     (Number(item.instanceId.replace(/^eq-/, "")) || 0) + 1));
+  // Keep unsupported gear in the save, but outside every active calculation.
+  archivedCurrentItems = currentItems.filter(item => !isUREquipment(item));
+  archivedPlannedItems = originalPlannedItems.filter(item => !isUREquipment(item));
+  currentItems = currentItems.filter(isUREquipment);
+  plannedItems = plannedItems.filter(isUREquipment);
   buildMode = "unlimited";
   items = copyInventory(currentItems);
   refreshEquipmentBaseline();
@@ -591,6 +602,10 @@ function getItem(
   ) || null;
 }
 
+
+function isUREquipment(item) {
+  return getEquipmentDefinition(equipmentData, item.equipmentId)?.rarity === "UR";
+}
 
 function getDefinition(
   item
@@ -849,7 +864,7 @@ function createItem(
       equipmentId
     );
 
-  if (!definition) {
+  if (definition?.rarity !== "UR" || buildMode !== "unlimited") {
     return;
   }
 
@@ -1972,7 +1987,7 @@ function renderCompactInventory() {
     const visible = items.filter(item => getDefinition(item)?.category === category.id && matchesEquipmentFilter(item));
     if (!visible.length && buildMode === "budget") return "";
     if (!visible.length && selectedEquipmentFilter !== "all") return "";
-    const addOptions = (equipmentData.rarities || []).map(rarity => {
+    const addOptions = ["UR"].map(rarity => {
       const definition = getEquipmentDefinitionByCategoryAndRarity(equipmentData, category.id, rarity);
       return definition ? `<button type="button" class="equipment-add-option" data-equipment-add-id="${definition.id}"><span class="equipment-rarity equipment-rarity-${rarity.toLowerCase()}">${rarity}</span>${definition.name}</button>` : "";
     }).join("");
@@ -2285,11 +2300,11 @@ function render() {
 
         <div>
           <h2>
-            Equipment Inventory
+            UR Equipment Inventory
           </h2>
 
           <p>
-            Add multiple copies if you own the same equipment more than once.
+            Only UR equipment is supported. Add multiple copies of the same item if needed.
           </p>
         </div>
 
@@ -2311,9 +2326,7 @@ function render() {
           ${
             [
               ["all", "All"],
-              ["changed", "Changed"],
-              ["UR", "UR"],
-              ["SSR", "SSR"]
+              ["changed", "Changed"]
             ]
               .map(
                 ([value, label]) => `
