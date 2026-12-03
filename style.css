@@ -13646,3 +13646,52 @@ button.team-traits-selected-card {
   .hub-tool-grid { grid-template-columns: 1fr; gap: 8px; }
   .hub-tool { min-height: 78px; padding: 14px; }
 }
+
+
+/* Compact equipment inventory and single selected editor. */
+#page-equipment .equipment-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+#page-equipment .equipment-workspace:has(.equipment-editor-pane:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+#page-equipment .equipment-editor-pane[hidden] { display: none !important; }
+#page-equipment .equipment-list-pane, #page-equipment .equipment-editor-pane { min-width: 0; }
+#page-equipment .equipment-list-group { margin: 0 0 14px; }
+#page-equipment .equipment-list-group-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 6px;
+}
+#page-equipment .equipment-list-group-heading h3 { margin: 0; font-size: 14px; font-weight: 650; }
+#page-equipment .equipment-list-group-heading h3 small { color: var(--muted); font-size: 12px; font-weight: 500; margin-left: 4px; }
+#page-equipment .equipment-list-rows {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+}
+#page-equipment .equipment-inventory-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto 12px;
+  align-items: center; gap: 10px; width: 100%; padding: 11px 12px;
+  border: 0; border-bottom: 1px solid var(--border); background: transparent;
+  color: var(--text); text-align: left; cursor: pointer;
+}
+#page-equipment .equipment-inventory-row:last-child { border-bottom: 0; }
+#page-equipment .equipment-inventory-row:hover { background: var(--surface-soft); }
+#page-equipment .equipment-inventory-row.selected { background: var(--primary-soft); box-shadow: inset 3px 0 var(--primary); }
+#page-equipment .equipment-inventory-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+#page-equipment .equipment-row-name { min-width: 0; overflow-wrap: anywhere; }
+#page-equipment .equipment-row-name strong, #page-equipment .equipment-row-ascension strong { display: block; font-size: 13px; font-weight: 650; }
+#page-equipment .equipment-row-name small, #page-equipment .equipment-row-ascension small { display: block; color: var(--muted); font-size: 11px; }
+#page-equipment .equipment-row-ascension { text-align: right; }
+#page-equipment .equipment-inventory-row.changed .equipment-row-ascension strong { color: #18764a; }
+#page-equipment .equipment-row-arrow { color: var(--muted); font-size: 20px; }
+#page-equipment .equipment-list-empty { margin: 0; padding: 12px; color: var(--muted); font-size: 13px; }
+#page-equipment .equipment-editor-pane .equipment-card { margin: 0; min-width: 0; }
+@media (max-width: 1000px) {
+  #page-equipment .equipment-workspace:has(.equipment-editor-pane:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  #page-equipment .equipment-inventory-row { gap: 7px; padding: 10px 8px; }
+  #page-equipment .equipment-row-name strong, #page-equipment .equipment-row-ascension strong { font-size: 12px; }
+}
