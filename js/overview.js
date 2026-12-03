@@ -19,8 +19,8 @@ function loadDefinitions() {
 
 export function getOverviewEquipmentCost(data, state) {
   // Budget mode retains the actual invested resources in its original snapshot.
-  if (state.buildMode === "budget") return { ...state.budgetBaseCost };
-  return state.items.reduce((total, item) => {
+  if (!Array.isArray(state.currentItems) && state.buildMode === "budget") return { ...state.budgetBaseCost };
+  return (state.currentItems || state.items).reduce((total, item) => {
     if (!getEquipmentDefinition(data, item.equipmentId)) return total;
     const cost = getEquipmentInstanceCost(data, item);
     total.enhancementXp += cost.enhancementXp;
