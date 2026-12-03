@@ -188,14 +188,10 @@
           <div>
 
             <h3>
-              Build Mode
+              Progress &amp; Planning
             </h3>
 
-            <p>
-              Use Unlimited to enter your current build,
-              then switch to Budget Build to plan with
-              your available UR Tokens.
-            </p>
+            <p id="achievement-view-description">Enter your actual in-game achievement levels and owned UR Tokens.</p>
 
           </div>
 
@@ -204,17 +200,13 @@
 
             <button
               class="build-mode-button active"
-              data-build-mode="unlimited"
-            >
-              Unlimited
-            </button>
+              data-build-mode="current" aria-pressed="true"
+            >Current Progress</button>
 
             <button
               class="build-mode-button"
-              data-build-mode="budget"
-            >
-              Budget Build
-            </button>
+              data-build-mode="plan" aria-pressed="false"
+            >Upgrade Plan</button>
 
           </div>
 
@@ -243,22 +235,16 @@
 
           <div class="summary-card">
 
-            <span class="summary-label">
-              Available
-            </span>
+            <span class="summary-label" id="achievement-balance-label">Available</span>
 
-            <strong id="available-tokens">
-              Unlimited
-            </strong>
+            <strong id="available-tokens">0 UR Tokens</strong>
 
           </div>
 
 
           <div class="summary-card">
 
-            <span class="summary-label">
-              Build Cost
-            </span>
+            <span class="summary-label" id="achievement-cost-label">Tokens invested</span>
 
             <strong id="build-cost">
               0 UR Tokens
@@ -290,7 +276,7 @@
       <section class="section">
 
         <div class="section-header">
-          <h2>Current Stats</h2>
+          <h2 id="achievement-stats-title">Current Stats</h2>
         </div>
 
         <div
@@ -631,9 +617,7 @@
             </h3>
 
             <p>
-              Start in
-              <strong>Unlimited</strong>
-              mode.
+              Open <strong>Current Progress</strong>.
               Mark the achievements you already
               own as unlocked and select their
               current levels.
@@ -675,16 +659,11 @@
           <div>
 
             <h3>
-              Start a Budget Build
+              Open Upgrade Plan
             </h3>
 
             <p>
-              Switch to
-              <strong>Budget Build</strong>.
-              Your current achievement setup
-              becomes the starting point and
-              your entered UR Tokens become
-              your available budget.
+              Open <strong>Upgrade Plan</strong>. Your saved current progress remains unchanged.
             </p>
 
           </div>
@@ -705,15 +684,7 @@
             </h3>
 
             <p>
-              Upgrade achievements as you like.
-              Levels you cannot afford are
-              disabled automatically.
-              Changed achievements show their
-              Current → Planned level and Token
-              difference. Use
-              <strong>Reset Plan</strong>
-              to return to the build you had when
-              Budget Build was started.
+              Upgrade or downgrade achievements as you like. You can exceed your owned tokens; the summary shows how many are needed. Downgrades return tokens to your plan. Use <strong>Reset Plan</strong> to restore your current progress.
             </p>
 
           </div>
@@ -756,10 +727,7 @@
           </strong>
 
           <p>
-            Switching from Unlimited to
-            Budget Build uses your current
-            achievement setup as the new
-            starting point.
+            Switch between Current Progress and Upgrade Plan at any time. Both are saved separately.
           </p>
 
         </div>
