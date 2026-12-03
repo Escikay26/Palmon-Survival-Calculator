@@ -6,6 +6,8 @@ import {
 let bossData = [];
 let selectedBossId = "inkuisitor";
 let bossStates = {};
+let bossCurrent = {}, bossPlanned = {}, bossView = 'current';
+const copyBoss = value => JSON.parse(JSON.stringify(value));
 
 const STAT_LABELS = {
   attack: "Attack",
@@ -472,10 +474,21 @@ function normalizeUnlockedSkills() {
 }
 
 function saveState() {
-  saveBossPalmonState({
-    selectedBossId,
-    bosses: bossStates
-  });
+  if (bossView === "current") {
+    for (const [id,state] of Object.entries(bossStates)) {
+      if (!bossPlanned[id] || JSON.stringify(bossPlanned[id]) === JSON.stringify(bossCurrent[id])) bossPlanned[id] = copyBoss(state);
+    }
+    bossCurrent = copyBoss(bossStates);
+  } else {
+    for (const [id,state] of Object.entries(bossStates)) {
+      const base=bossCurrent[id]; if(!base)continue;
+      state.level=Math.max(state.level,base.level);
+      state.ascensionProgress=Math.max(state.ascensionProgress,base.ascensionProgress);
+      for(const [skill,level] of Object.entries(base.skillLevels||{})) state.skillLevels[skill]=Math.max(state.skillLevels[skill]||0,level);
+    }
+    normalizeUnlockedSkills(); bossPlanned = copyBoss(bossStates);
+  }
+  saveBossPalmonState({ selectedBossId, bosses: bossCurrent, current: bossCurrent, planned: bossPlanned });
 }
 
 function loadState() {
@@ -488,7 +501,9 @@ function loadState() {
     "inkuisitor";
 
   bossStates =
-    saved.bosses || {};
+    copyBoss(saved.current || saved.bosses || {});
+  bossCurrent = copyBoss(bossStates);
+  bossPlanned = copyBoss(saved.planned || bossStates);
 
   bossData.forEach(boss => {
     if (!bossStates[boss.id]) {
@@ -997,7 +1012,7 @@ function renderBonuses(
     <section class="boss-card">
       <div class="boss-card-header">
         <div>
-          <h3>Current Bonuses</h3>
+          <h3>${bossView === 'plan' ? 'Planned' : 'Current'} Bonuses</h3>
 
           <p>
             General bonuses apply to all Palmon
@@ -1057,6 +1072,19 @@ function renderBonuses(
     </section>
   `;
 }
+function renderBossPlanning(boss,state) {
+  const base = bossCurrent[boss.id] || getDefaultBossState();
+  const planning = bossView === "plan";
+  const before = getBossPalmonBonuses(boss,base), after = getBossPalmonBonuses(boss,state);
+  const tables = [["All Palmon",before.general,after.general],...new Set([...Object.keys(before.elements),...Object.keys(after.elements)])].slice(0,1);
+  for (const element of new Set([...Object.keys(before.elements),...Object.keys(after.elements)])) tables.push([element,before.elements[element]||{},after.elements[element]||{}]);
+  const rows = tables.flatMap(([scope,a,b]) => [...new Set([...Object.keys(a),...Object.keys(b)])].flatMap(stat => ["flat","percent"].map(unit => {
+    const x=a[stat]?.[unit]||0,y=b[stat]?.[unit]||0,d=Number((y-x).toFixed(6)),suffix=unit==="percent"?"%":"";
+    return x===y ? "" : `<tr><th>${scope} · ${STAT_LABELS[stat]||stat}</th><td>${formatNumber(x)}${suffix}</td><td>${formatNumber(y)}${suffix}</td><td>${d>0?"+":""}${formatNumber(d)}${suffix}</td></tr>`;
+  }))).join("");
+  return `<section class="shared-planner"><div class="build-mode-toggle"><button type="button" data-boss-view="current" class="build-mode-button ${!planning?"active":""}">Current Progress</button><button type="button" data-boss-view="plan" class="build-mode-button ${planning?"active":""}">Upgrade Plan</button></div>
+  ${planning?`<p>Preview targets. No resource refunds are assumed.</p><div class="shared-plan-actions"><button type="button" data-boss-reset-plan>Reset Plan</button><button type="button" data-boss-complete>Mark as Completed</button></div><p>Titan Seals: ${formatNumber(getTitanSealCost(boss,state.ascensionProgress)-getTitanSealCost(boss,base.ascensionProgress))} additional · Bloomstone: ${formatNumber(getBloomstoneCost(boss,state)-getBloomstoneCost(boss,base))} additional</p><div class="shared-table-scroll"><table class="shared-comparison"><thead><tr><th>Stat</th><th>Current</th><th>Planned</th><th>Change</th></tr></thead><tbody>${rows||'<tr><td colspan="4">No stat changes.</td></tr>'}</tbody></table></div>`:""}</section>`;
+}
 function render() {
   const root =
     document.getElementById(
@@ -1078,6 +1106,7 @@ function render() {
   normalizeUnlockedSkills();
 
   root.innerHTML = `
+    ${renderBossPlanning(boss, state)}
     ${renderBossSelector()}
 
     ${renderBonuses(
@@ -1140,6 +1169,11 @@ function changeAscension(amount) {
 }
 
 function addBossListeners() {
+  document.querySelectorAll("[data-boss-view]").forEach(button=>button.addEventListener("click",()=>{
+    bossView=button.dataset.bossView; bossStates=copyBoss(bossView==="plan"?bossPlanned:bossCurrent); normalizeUnlockedSkills();render();
+  }));
+  document.querySelector("[data-boss-reset-plan]")?.addEventListener("click",()=>{bossStates=copyBoss(bossCurrent);saveState();render();});
+  document.querySelector("[data-boss-complete]")?.addEventListener("click",()=>{if(!confirm("Confirm all planned Boss Palmon upgrades in game?"))return;bossCurrent=copyBoss(bossStates);bossPlanned=copyBoss(bossStates);bossView="current";saveState();render();});
   document
     .querySelectorAll(
       ".boss-selector-button"
@@ -1292,13 +1326,7 @@ function addBossListeners() {
     });
 }
 
-export function getBossPalmonBonuses() {
-
-  const boss =
-    getCurrentBoss();
-
-  const state =
-    getCurrentState();
+export function getBossPalmonBonuses(boss = getCurrentBoss(), state = bossCurrent[boss?.id] || getDefaultBossState()) {
 
 
   const createResult = () => ({
