@@ -55,7 +55,7 @@ let budgetBaseItems = {};
 
 let nextInstanceId = 1;
 
-let activeAddCategory = null;
+let equipmentPickerOpen = false;
 let selectedItemId = null;
 
 let budgetWarning = "";
@@ -888,8 +888,7 @@ function createItem(
   selectedEquipmentFilter = "all";
   collapsedItemIds.delete(instanceId);
 
-  activeAddCategory =
-    null;
+  equipmentPickerOpen = false;
 
   saveState();
 
@@ -1127,7 +1126,7 @@ function setBuildMode(newMode) {
   items = copyInventory(newMode === "budget" ? plannedItems : currentItems);
   if (!getItem(selectedItemId)) selectedItemId = null;
   refreshEquipmentBaseline();
-  activeAddCategory = null;
+  equipmentPickerOpen = false;
   budgetWarning = "";
   if (newMode === "unlimited" && selectedEquipmentFilter === "changed") selectedEquipmentFilter = "all";
   saveState();
@@ -1982,26 +1981,43 @@ function renderInventoryRow(item) {
     </button>`;
 }
 
+// Neutral, locally defined symbols; replace with permitted game assets later.
+const equipmentPickerSymbols = {
+  weapon: '<path d="M5 19 18 6M13 5l6-2 2 6M4 20l3-1-2-2z"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6z"/>',
+  accessory: '<path d="m12 3 7 6-7 12L5 9zM5 9h14M9 9l3 12 3-12"/>',
+  headgear: '<path d="M3 9 6 5l6 3 6-3 3 4-2 9-7 3-7-3zM6 12l4 2m4 0 4-2"/>'
+};
+
+function renderEquipmentPicker() {
+  if (!equipmentPickerOpen || buildMode !== "unlimited") return "";
+  const choices = (equipmentData.categories || []).map(category => {
+    const item = getEquipmentDefinitionByCategoryAndRarity(equipmentData, category.id, "UR");
+    if (!item) return "";
+    const count = items.filter(entry => entry.equipmentId === item.id).length;
+    return `<button type="button" class="equipment-picker-option" data-equipment-add-id="${item.id}">
+      <span class="equipment-picker-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${equipmentPickerSymbols[category.id] || '<circle cx="12" cy="12" r="8"/>'}</svg></span>
+      <strong>${item.name}</strong><small>${category.name} · ${count} owned</small>
+    </button>`;
+  }).join("");
+  return `<section id="equipment-picker" class="equipment-picker" aria-labelledby="equipment-picker-title">
+    <div class="equipment-picker-heading"><div><h3 id="equipment-picker-title">Add Equipment</h3><p>Select a UR item to add another copy.</p></div><button type="button" class="equipment-card-action" data-equipment-picker-close aria-label="Close equipment picker">Close</button></div>
+    <div class="equipment-picker-grid">${choices}</div>
+  </section>`;
+}
+
 function renderCompactInventory() {
   const groups = (equipmentData.categories || []).map(category => {
     const visible = items.filter(item => getDefinition(item)?.category === category.id && matchesEquipmentFilter(item));
-    if (!visible.length && buildMode === "budget") return "";
-    if (!visible.length && selectedEquipmentFilter !== "all") return "";
-    const addOptions = ["UR"].map(rarity => {
-      const definition = getEquipmentDefinitionByCategoryAndRarity(equipmentData, category.id, rarity);
-      return definition ? `<button type="button" class="equipment-add-option" data-equipment-add-id="${definition.id}"><span class="equipment-rarity equipment-rarity-${rarity.toLowerCase()}">${rarity}</span>${definition.name}</button>` : "";
-    }).join("");
+    if (!visible.length) return "";
     return `<section class="equipment-list-group">
-      <div class="equipment-list-group-heading"><h3>${category.name} <small>${visible.length}</small></h3>
-      ${buildMode === "unlimited" ? `<button type="button" class="equipment-add-button" data-equipment-add-category="${category.id}" aria-expanded="${activeAddCategory === category.id}">+ Add</button>` : ""}
-      </div>
-      ${activeAddCategory === category.id && buildMode === "unlimited" ? `<div class="equipment-add-menu">${addOptions}</div>` : ""}
+      <div class="equipment-list-group-heading"><h3>${category.name} <small>${visible.length}</small></h3></div>
       <div class="equipment-list-rows">${visible.map(renderInventoryRow).join("") || '<p class="equipment-list-empty">No equipment added yet.</p>'}</div>
     </section>`;
   }).join("");
   const selected = getItem(selectedItemId);
   return `<div class="equipment-workspace">
-    <div class="equipment-list-pane">${groups || '<p class="equipment-list-empty">No matching equipment.</p>'}</div>
+    <div class="equipment-list-pane">${groups || `<p class="equipment-list-empty">${items.length ? 'No matching equipment.' : 'No UR equipment added yet.'}</p>`}</div>
     <div id="equipment-selected-editor" class="equipment-editor-pane" ${selected ? "" : "hidden"}>
       ${selected ? renderItemCard(selected) : ""}
     </div>
@@ -2346,7 +2362,9 @@ function render() {
         </div>
 
 
+        ${buildMode === "unlimited" ? `<button type="button" class="equipment-add-button equipment-picker-trigger" data-equipment-picker-open aria-expanded="${equipmentPickerOpen}" aria-controls="equipment-picker">+ Add Equipment</button>` : ""}
       </div>
+      ${renderEquipmentPicker()}
       ${renderCompactInventory()}
 
     </section>
@@ -2652,79 +2670,33 @@ function addListeners() {
   }
 
 
-  document
-    .querySelectorAll(
-      "[data-equipment-add-category]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            if (
-              buildMode !==
-              "unlimited"
-            ) {
-              return;
-            }
-
-            const category =
-              button.dataset
-                .equipmentAddCategory;
-
-            collapsedCategoryIds.delete(
-              category
-            );
-
-            activeAddCategory =
-              activeAddCategory ===
-                category
-                ? null
-                : category;
-
-            render();
-
-          }
-        );
-
+  const pickerTrigger = document.querySelector("[data-equipment-picker-open]");
+  pickerTrigger?.addEventListener("click", () => {
+    if (buildMode !== "unlimited") return;
+    equipmentPickerOpen = !equipmentPickerOpen;
+    render();
+    document.querySelector(equipmentPickerOpen ? "[data-equipment-add-id]" : "[data-equipment-picker-open]")?.focus({ preventScroll: true });
+  });
+  const closePicker = () => {
+    equipmentPickerOpen = false;
+    render();
+    document.querySelector("[data-equipment-picker-open]")?.focus({ preventScroll: true });
+  };
+  document.querySelector("[data-equipment-picker-close]")?.addEventListener("click", closePicker);
+  document.getElementById("equipment-picker")?.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); closePicker(); }
+  });
+  document.querySelectorAll("[data-equipment-add-id]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (buildMode !== "unlimited") return;
+      createItem(button.dataset.equipmentAddId);
+      const editor = document.getElementById("equipment-selected-editor");
+      if (editor && selectedItemId) {
+        editor.querySelector("[data-equipment-ascension-select]")?.focus({ preventScroll: true });
+        editor.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
-    );
-
-
-  document
-    .querySelectorAll(
-      "[data-equipment-add-id]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            if (
-              buildMode !==
-              "unlimited"
-            ) {
-              return;
-            }
-
-            createItem(
-              button.dataset
-                .equipmentAddId
-            );
-
-            activeAddCategory =
-              null;
-
-          }
-        );
-
-      }
-    );
-
+    });
+  });
 
   document
     .querySelectorAll(
