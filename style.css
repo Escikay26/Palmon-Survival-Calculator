@@ -13695,3 +13695,69 @@ button.team-traits-selected-card {
   #page-equipment .equipment-inventory-row { gap: 7px; padding: 10px 8px; }
   #page-equipment .equipment-row-name strong, #page-equipment .equipment-row-ascension strong { font-size: 12px; }
 }
+
+
+/* Central UR equipment picker. */
+#page-equipment .equipment-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#page-equipment .equipment-picker-trigger { margin-left: auto; }
+#page-equipment .equipment-picker {
+  padding: 16px;
+  margin: 0 0 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+#page-equipment .equipment-picker-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+#page-equipment .equipment-picker-heading h3 { margin: 0; font-size: 16px; }
+#page-equipment .equipment-picker-heading p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+#page-equipment .equipment-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+#page-equipment .equipment-picker-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 16px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  color: var(--text);
+  text-align: center;
+  cursor: pointer;
+}
+#page-equipment .equipment-picker-option:hover { border-color: #b68e40; background: #fffaf0; }
+#page-equipment .equipment-picker-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#page-equipment .equipment-picker-symbol {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e8d8ae;
+  border-radius: 12px;
+  background: #fcf4df;
+  color: #947020;
+}
+#page-equipment .equipment-picker-symbol svg { width: 34px; height: 34px; }
+#page-equipment .equipment-picker-option strong { font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+#page-equipment .equipment-picker-option small { font-size: 11px; color: var(--muted); }
+@media (max-width: 700px) {
+  #page-equipment .equipment-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  #page-equipment .equipment-picker { padding: 12px; }
+  #page-equipment .equipment-picker-trigger { margin-left: 0; }
+}
