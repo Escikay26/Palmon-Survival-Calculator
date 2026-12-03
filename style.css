@@ -13515,3 +13515,108 @@ button.team-traits-selected-card {
   #page-achievements .achievement-stat-table th,
   #page-achievements .achievement-stat-table td { padding: 8px 6px; }
 }
+
+
+/* Achievement planner: compact cards and persistent resource balance. */
+#page-achievements.has-token-overlay {
+  padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+}
+#achievement-token-overlay[hidden],
+#achievement-changed-filter[hidden],
+#achievement-dependency-notice[hidden],
+#achievement-empty-list[hidden] { display: none !important; }
+#achievement-token-overlay {
+  position: fixed;
+  z-index: 45;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(660px, calc(100% - 24px));
+  color: #17613e;
+  background: #f2fbf5;
+  border: 1px solid #9cc9ae;
+  border-radius: 14px;
+  box-shadow: 0 6px 26px rgba(23,35,59,.16);
+}
+#achievement-token-overlay.is-needed {
+  color: #a4262e;
+  background: #fff3f3;
+  border-color: #e2a0a4;
+}
+.achievement-token-overlay-inner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 16px;
+}
+.achievement-token-balance { flex: 1; min-width: 0; }
+.achievement-token-balance span, .achievement-token-cost span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.achievement-token-balance strong, .achievement-token-cost strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.achievement-token-balance strong { font-size: 24px; }
+.achievement-token-cost { text-align: right; color: var(--text-soft); }
+.achievement-token-cost strong { font-size: 16px; }
+#achievement-overlay-reset { flex-shrink: 0; }
+#page-achievements .achievement-list { gap: 8px; }
+#page-achievements .achievement {
+  grid-template-columns: minmax(0, 1fr) auto minmax(105px, auto);
+  min-height: 0;
+  gap: 12px;
+  padding: 12px 14px;
+  box-shadow: none;
+}
+#page-achievements .achievement:hover { transform: none; box-shadow: none; }
+#page-achievements .achievement-changed { background: #f8fbff; }
+#page-achievements .achievement-details { min-width: 0; }
+#page-achievements .achievement-meta { margin-top: 4px; gap: 5px; }
+#page-achievements .achievement-boosts { margin-top: 7px; }
+#page-achievements .achievement-boosts-label { margin-bottom: 4px; }
+#page-achievements .achievement-boost-chip { font-size: 11px; padding: 3px 6px; }
+#page-achievements .achievement-plan-comparison {
+  padding: 3px 0;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#page-achievements .achievement-plan-comparison span,
+#page-achievements .achievement-plan-comparison strong,
+#page-achievements .achievement-plan-comparison em { font-size: 11px; }
+#page-achievements .achievement-cost { min-width: 0; }
+#page-achievements .achievement-dependency-notice {
+  padding: 9px 12px;
+  background: var(--primary-soft);
+  border-radius: 8px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+#page-achievements .achievement-empty-list { color: var(--muted); font-size: 14px; }
+@media (max-width: 850px) {
+  #page-achievements .achievement {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  #page-achievements .achievement-details { grid-column: 1 / -1; }
+  #page-achievements .achievement-cost { text-align: right; }
+}
+@media (max-width: 480px) {
+  #page-achievements .achievement { grid-template-columns: minmax(0, 1fr); }
+  #page-achievements .achievement-details { grid-column: auto; }
+  #page-achievements .achievement-cost { text-align: left; }
+  #page-achievements .levels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #page-achievements .level-button { width: 100%; height: 40px; }
+  #page-achievements.has-token-overlay { padding-bottom: calc(145px + env(safe-area-inset-bottom, 0px)); }
+  .achievement-token-overlay-inner { gap: 8px; padding: 10px 12px; flex-wrap: wrap; }
+  .achievement-token-balance strong { font-size: 21px; }
+  .achievement-token-cost strong { font-size: 14px; }
+  #achievement-overlay-reset { font-size: 12px; padding: 7px 9px; }
+}
