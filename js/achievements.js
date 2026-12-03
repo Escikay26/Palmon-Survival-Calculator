@@ -1,6 +1,6 @@
 import {
-  loadAchievementState,
-  saveAchievementState
+  loadAchievementPlannerState,
+  saveAchievementPlannerState
 } from "./storage.js";
 
 
@@ -19,8 +19,9 @@ let selectedFilter =
 
 
 // Unlimited ist der Standard.
-let buildMode =
-  "unlimited";
+let buildMode = "current";
+let plannerState;
+let lastCurrentSnapshot;
 
 
 // Tokens, die der Spieler
@@ -154,131 +155,57 @@ initAchievementSystem() {
 // SAVE
 // =============================
 
-function saveState() {
-
-  saveAchievementState({
-
-    levels:
-      selectedLevels,
-
-    unlocked:
-      unlockedAchievements,
-
-    ownedTokens:
-      ownedTokens,
-
-    buildMode:
-      buildMode,
-
-    budgetBaseCost:
-      budgetBaseCost,
-
-    budgetBaseLevels:
-      budgetBaseLevels,
-
-    budgetBaseUnlocked:
-      budgetBaseUnlocked
-
-  });
-
+function copyProgress(progress) {
+  return { levels: { ...progress.levels }, unlocked: { ...progress.unlocked } };
 }
 
-// =============================
-// LOAD SAVE
-// =============================
+function saveState() {
+  const snapshot = createAchievementBudgetSnapshot();
+  if (buildMode === "current") {
+    // Follow edits to actual progress only where no separate plan was made.
+    const previous = lastCurrentSnapshot || plannerState.current;
+    const planned = copyProgress(plannerState.planned);
+    const names = new Set([...Object.keys(previous.levels), ...Object.keys(snapshot.levels),
+      ...Object.keys(previous.unlocked), ...Object.keys(snapshot.unlocked)]);
+    for (const name of names) {
+      if ((planned.levels[name] || 0) === (previous.levels[name] || 0) &&
+          Boolean(planned.unlocked[name]) === Boolean(previous.unlocked[name])) {
+        if (Object.hasOwn(snapshot.levels, name)) planned.levels[name] = snapshot.levels[name];
+        else delete planned.levels[name];
+        if (Object.hasOwn(snapshot.unlocked, name)) planned.unlocked[name] = snapshot.unlocked[name];
+        else delete planned.unlocked[name];
+      }
+    }
+    plannerState.current = snapshot;
+    plannerState.planned = planned;
+    lastCurrentSnapshot = copyProgress(snapshot);
+  } else {
+    plannerState.planned = snapshot;
+  }
+  plannerState.ownedTokens = ownedTokens;
+  saveAchievementPlannerState(plannerState);
+}
+
+function showProgress(view) {
+  buildMode = view;
+  const current = plannerState.current;
+  budgetBaseLevels = { ...current.levels };
+  budgetBaseUnlocked = { ...current.unlocked };
+  const progress = copyProgress(view === "plan" ? plannerState.planned : current);
+  selectedLevels = progress.levels;
+  unlockedAchievements = progress.unlocked;
+  lastCurrentSnapshot = copyProgress(current);
+  budgetBaseCost = achievements.reduce((total, achievement) => {
+    const name = achievement.name;
+    return total + (current.unlocked[name] === true
+      ? getCostForLevel(achievement, Number(current.levels[name]) || 1) : 0);
+  }, 0);
+}
 
 function loadSavedState() {
-
-  const data =
-    loadAchievementState();
-
-  selectedLevels =
-    data.levels;
-
-  unlockedAchievements =
-    data.unlocked;
-
-  ownedTokens =
-    data.ownedTokens;
-
-  buildMode =
-    data.buildMode;
-
-  budgetBaseCost =
-    data.budgetBaseCost;
-
-  budgetBaseLevels = {
-    ...(
-      data.budgetBaseLevels ||
-      {}
-    )
-  };
-
-  budgetBaseUnlocked = {
-    ...(
-      data.budgetBaseUnlocked ||
-      {}
-    )
-  };
-
-
-  // Migration für ältere Saves:
-  // Level > 0 bedeutet,
-  // dass dieses Achievement
-  // bereits unlocked war.
-  Object.entries(
-    selectedLevels
-  ).forEach(
-    ([name, level]) => {
-
-      if (
-        Number(level) > 0
-      ) {
-
-        unlockedAchievements[
-          name
-        ] = true;
-
-      }
-
-    }
-  );
-
-
-  updatePrerequisiteStates();
-
-
-  // Migration für ältere Budget-Saves,
-  // die noch keinen per-Achievement
-  // Ausgangszustand gespeichert haben.
-  if (
-    buildMode ===
-      "budget" &&
-    Object.keys(
-      budgetBaseLevels
-    ).length === 0 &&
-    Object.keys(
-      budgetBaseUnlocked
-    ).length === 0
-  ) {
-
-    const snapshot =
-      createAchievementBudgetSnapshot();
-
-    budgetBaseLevels =
-      snapshot.levels;
-
-    budgetBaseUnlocked =
-      snapshot.unlocked;
-
-    budgetBaseCost =
-      calculateTotalCost();
-
-  }
-
-
-  saveState();
-
+  plannerState = loadAchievementPlannerState();
+  ownedTokens = plannerState.ownedTokens;
+  showProgress("current");
 }
 
 // =============================
@@ -661,7 +588,7 @@ function isAchievementChanged(
 
   if (
     buildMode !==
-    "budget"
+    "plan"
   ) {
     return false;
   }
@@ -709,7 +636,7 @@ function resetAchievementPlan() {
 
   if (
     buildMode !==
-    "budget"
+    "plan"
   ) {
     return;
   }
@@ -749,7 +676,7 @@ function getAvailableTokens() {
 
   if (
     buildMode ===
-    "unlimited"
+    "current"
   ) {
 
     return Infinity;
@@ -765,110 +692,14 @@ function getAvailableTokens() {
 }
 
 
-function canAffordLevel(
-  achievement,
-  targetLevel
-) {
-
-  // Unlimited ignoriert
-  // sämtliche Token-Grenzen.
-  if (
-    buildMode ===
-    "unlimited"
-  ) {
-
-    return true;
-
-  }
-
-
-  const currentLevel =
-    getLevel(
-      achievement.name
-    );
-
-
-  // Zurückbauen ist immer erlaubt.
-  if (
-    targetLevel <=
-    currentLevel
-  ) {
-
-    return true;
-
-  }
-
-
-  const currentCost =
-    getAchievementCost(
-      achievement
-    );
-
-
-  const targetCost =
-    getCostForLevel(
-      achievement,
-      targetLevel
-    );
-
-
-  const additionalCost =
-    targetCost -
-    currentCost;
-
-
-  return (
-    additionalCost <=
-    getAvailableTokens()
-  );
-
+function canAffordLevel() {
+  // A plan may exceed the currently owned UR Tokens.
+  return true;
 }
 
-
-function getMissingTokens(
-  achievement,
-  targetLevel
-) {
-
-  if (
-    buildMode ===
-    "unlimited"
-  ) {
-
-    return 0;
-
-  }
-
-
-  const currentCost =
-    getAchievementCost(
-      achievement
-    );
-
-
-  const targetCost =
-    getCostForLevel(
-      achievement,
-      targetLevel
-    );
-
-
-  const additionalCost =
-    Math.max(
-      0,
-      targetCost -
-      currentCost
-    );
-
-
-  return Math.max(
-    0,
-    additionalCost -
-      getAvailableTokens()
-  );
-
+function getMissingTokens() {
+  return 0;
 }
-
 
 // =============================
 // NEXT UPGRADE COSTS
@@ -1294,7 +1125,7 @@ function renderAchievementPlanComparison(
 
   if (
     buildMode !==
-      "budget" ||
+      "plan" ||
     !isAchievementChanged(
       achievement.name
     )
@@ -1676,110 +1507,33 @@ function renderStats() {
 // =============================
 
 function renderSummary() {
-
-  const buildCostElement =
-    document.getElementById(
-      "build-cost"
-    );
-
-
-  const availableElement =
-    document.getElementById(
-      "available-tokens"
-    );
-
-
-  const tokenInput =
-    document.getElementById(
-      "owned-tokens"
-    );
-
-
-  if (buildCostElement) {
-
-    buildCostElement.textContent =
-      `${formatNumber(
-        calculateTotalCost()
-      )} UR Tokens`;
-
-  }
-
-
-  if (availableElement) {
-
-    if (
-      buildMode ===
-      "unlimited"
-    ) {
-
-      availableElement.textContent =
-        "Unlimited";
-
-    }
-
-    else {
-
-      const available =
-        Math.max(
-          0,
-          getAvailableTokens()
-        );
-
-
-      availableElement.textContent =
-        `${formatNumber(
-          available
-        )} UR Tokens`;
-
-    }
-
-  }
-
-
-  if (tokenInput) {
-
-    tokenInput.value =
-      ownedTokens;
-
-  }
-
-
-  const resetPlanButton =
-    document.getElementById(
-      "achievements-reset-plan-button"
-    );
-
-
-  if (resetPlanButton) {
-
-    resetPlanButton.hidden =
-      buildMode !==
-      "budget";
-
-    resetPlanButton.disabled =
-      !hasAchievementPlanChanges();
-
-  }
-
-
-  document
-    .querySelectorAll(
-      ".build-mode-button"
-    )
-    .forEach(
-      button => {
-
-        button.classList.toggle(
-          "active",
-          button.dataset.buildMode ===
-            buildMode
-        );
-
-      }
-    );
-
+  const cost = calculateTotalCost();
+  const planning = buildMode === "plan";
+  const balance = planning ? getAvailableTokens() : ownedTokens;
+  document.getElementById("build-cost").textContent =
+    `${formatNumber(planning ? cost - budgetBaseCost : cost)} UR Tokens`;
+  document.getElementById("achievement-cost-label").textContent =
+    planning ? "Net plan cost" : "Tokens invested";
+  const available = document.getElementById("available-tokens");
+  available.textContent = `${formatNumber(Math.abs(balance))} UR Tokens`;
+  available.style.color = balance < 0 ? "#ef7777" : "";
+  document.getElementById("achievement-balance-label").textContent =
+    balance < 0 ? "Needed" : "Available";
+  document.getElementById("owned-tokens").value = ownedTokens;
+  const reset = document.getElementById("achievements-reset-plan-button");
+  reset.hidden = !planning;
+  reset.disabled = !hasAchievementPlanChanges();
+  document.querySelectorAll("#page-achievements .build-mode-button").forEach(button => {
+    const active = button.dataset.buildMode === buildMode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  document.getElementById("achievement-view-description").textContent = planning
+    ? "Try upgrades or redistribute tokens without changing your current progress."
+    : "Enter your actual in-game achievement levels and owned UR Tokens.";
+  document.getElementById("achievement-stats-title").textContent =
+    planning ? "Planned Stats" : "Current Stats";
 }
-
 
 // =============================
 // RENDER ACHIEVEMENTS
@@ -1832,21 +1586,7 @@ function renderAchievements() {
         );
 
 
-      const levelOneAffordable =
-        buildMode ===
-          "unlimited" ||
-        getCostForLevel(
-          achievement,
-          1
-        ) <=
-          getAvailableTokens();
-
-
-      const canMarkAsUnlocked =
-        !unlocked &&
-        prerequisiteMet &&
-        levelOneAffordable;
-
+      const canMarkAsUnlocked = !unlocked && prerequisiteMet;
 
       const trulyLocked =
         !unlocked;
@@ -2415,133 +2155,23 @@ function addUnlockListeners() {
 // =============================
 
 function addBuildModeListeners() {
-
-  const tokenInput =
-    document.getElementById(
-      "owned-tokens"
-    );
-
-
-  if (tokenInput) {
-
-    tokenInput.addEventListener(
-      "input",
-      event => {
-
-        const value =
-          Number(
-            event.target.value
-          );
-
-
-        ownedTokens =
-          Math.max(
-            0,
-            Number.isFinite(value)
-              ? Math.floor(value)
-              : 0
-          );
-
-
-        saveState();
-
-        render();
-
-      }
-    );
-
-  }
-
-
-  const resetPlanButton =
-    document.getElementById(
-      "achievements-reset-plan-button"
-    );
-
-
-  if (resetPlanButton) {
-
-    resetPlanButton.addEventListener(
-      "click",
-      resetAchievementPlan
-    );
-
-  }
-
-  document
-    .querySelectorAll(
-      ".build-mode-button"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const newMode =
-              button.dataset.buildMode;
-
-
-            if (
-              newMode === buildMode
-            ) {
-
-              return;
-
-            }
-
-
-            if (
-              newMode ===
-              "budget"
-            ) {
-
-              // Der aktuelle Build wird
-              // zum Ausgangspunkt.
-              budgetBaseCost =
-                calculateTotalCost();
-
-              const snapshot =
-                createAchievementBudgetSnapshot();
-
-              budgetBaseLevels =
-                snapshot.levels;
-
-              budgetBaseUnlocked =
-                snapshot.unlocked;
-
-              buildMode =
-                "budget";
-
-            }
-
-            else {
-
-              buildMode =
-                "unlimited";
-
-              budgetBaseCost = 0;
-
-              budgetBaseLevels = {};
-
-              budgetBaseUnlocked = {};
-
-            }
-
-
-            saveState();
-
-            render();
-
-          }
-        );
-
-      }
-    );
-
+  document.getElementById("owned-tokens").addEventListener("input", event => {
+    const value = Number(event.target.value);
+    ownedTokens = Math.max(0, Number.isFinite(value) ? Math.floor(value) : 0);
+    saveState();
+    renderSummary();
+  });
+  document.getElementById("achievements-reset-plan-button")
+    .addEventListener("click", resetAchievementPlan);
+  document.querySelectorAll("#page-achievements .build-mode-button").forEach(button => {
+    button.addEventListener("click", () => {
+      const view = button.dataset.buildMode;
+      if (view === buildMode) return;
+      showProgress(view);
+      render();
+    });
+  });
 }
-
 
 // =============================
 // FILTERS
