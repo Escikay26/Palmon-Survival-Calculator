@@ -801,7 +801,7 @@ function parseAchievementStatValue(
 // =============================
 
 export function
-calculateAchievementStats() {
+calculateAchievementStats(progress = { levels: selectedLevels, unlocked: unlockedAchievements }, definitions = achievements) {
 
   const totals = {
 
@@ -817,11 +817,11 @@ calculateAchievementStats() {
   };
 
 
-  achievements.forEach(
+  definitions.forEach(
     achievement => {
 
       const unlocked =
-        unlockedAchievements[
+        progress.unlocked[
           achievement.name
         ] === true;
 
@@ -832,9 +832,7 @@ calculateAchievementStats() {
 
 
       const currentLevel =
-        getLevel(
-          achievement.name
-        );
+        Number(progress.levels[achievement.name]) || 1;
 
 
       if (
@@ -1250,190 +1248,87 @@ function renderAchievementBoosts(
 // RENDER STATS
 // =============================
 
-function renderStatGroup(
-  title,
-  stats
-) {
-
-  const entries =
-    Object.entries(
-      stats
-    ).filter(
-      ([, value]) => {
-
-        return (
-          value.flat !== 0 ||
-          value.percent !== 0
-        );
-
-      }
-    );
-
-
-  if (
-    entries.length === 0
-  ) {
-
-    return "";
-
-  }
-
-
-  let cards = "";
-
-
-  entries.forEach(
-    ([key, stat]) => {
-
-      let valueHTML = "";
-
-
-      if (
-        stat.flat !== 0
-      ) {
-
-        valueHTML += `
-          <span class="stat-value">
-            ${
-              stat.flat > 0
-                ? "+"
-                : ""
-            }${
-              formatNumber(
-                stat.flat
-              )
-            }
-          </span>
-        `;
-
-      }
-
-
-      if (
-        stat.percent !== 0
-      ) {
-
-        valueHTML += `
-          <span class="stat-percent">
-            ${
-              stat.percent > 0
-                ? "+"
-                : ""
-            }${stat.percent}%
-          </span>
-        `;
-
-      }
-
-
-      cards += `
-        <div class="stat-card">
-
-          <span class="stat-name">
-            ${
-              statNames[key] ||
-              key
-            }
-          </span>
-
-          ${valueHTML}
-
-        </div>
-      `;
-
+// Keep units separate: percentage deltas are percentage points, not relative growth.
+export function compareAchievementStats(current, planned) {
+  const keys = new Set([...Object.keys(current), ...Object.keys(planned)]);
+  const rows = [];
+  for (const key of keys) {
+    for (const unit of ["flat", "percent"]) {
+      const before = current[key]?.[unit] || 0;
+      const after = planned[key]?.[unit] || 0;
+      if (!before && !after) continue;
+      const delta = Number((after - before).toFixed(8));
+      rows.push({ key, unit, before, after, delta });
     }
-  );
+  }
+  return rows;
+}
 
+let changedStatsOnly = true;
 
+function signedStat(value, unit, delta = false) {
+  return (value > 0 ? "+" : "") + formatNumber(value) +
+    (unit === "percent" ? (delta ? " pp" : "%") : "");
+}
+
+function renderStatGroup(title, stats, baseline = null) {
+  if (baseline) {
+    const rows = compareAchievementStats(baseline, stats)
+      .filter(row => !changedStatsOnly || row.delta !== 0);
+    if (!rows.length) return "";
+    return `
+      <section class="achievement-stat-comparison-group">
+        <h3>${title}</h3>
+        <div class="achievement-stat-table-wrap">
+          <table class="achievement-stat-table">
+            <thead><tr><th scope="col">Stat</th><th scope="col">Current</th><th scope="col">Planned</th><th scope="col">Change</th></tr></thead>
+            <tbody>${rows.map(row => `
+              <tr><th scope="row">${statNames[row.key] || row.key}
+                ${["attack","defense","hp"].includes(row.key) ? '<small>' + (row.unit === "flat" ? "Flat" : "%") + '</small>' : ""}
+              </th><td>${signedStat(row.before,row.unit)}</td>
+              <td>${signedStat(row.after,row.unit)}</td>
+              <td class="${row.delta > 0 ? "stat-gain" : row.delta < 0 ? "stat-loss" : "stat-unchanged"}">${row.delta ? signedStat(row.delta,row.unit,true) : "—"}</td></tr>
+            `).join("")}</tbody>
+          </table>
+        </div>
+      </section>`;
+  }
+  const entries = Object.entries(stats).filter(([, value]) => value.flat || value.percent);
+  if (!entries.length) return "";
   return `
     <div class="achievement-stat-group">
-
-      <h3>
-        ${title}
-      </h3>
-
-      <div class="stats-grid">
-        ${cards}
-      </div>
-
-    </div>
-  `;
-
+      <h3>${title}</h3>
+      <div class="stats-grid">${entries.map(([key, stat]) => `
+        <div class="stat-card">
+          <span class="stat-name">${statNames[key] || key}</span>
+          ${["flat","percent"].filter(unit => stat[unit] !== 0).map(unit =>
+            `<span class="achievement-stat-value">${signedStat(stat[unit],unit)}</span>`
+          ).join("")}
+        </div>
+      `).join("")}</div>
+    </div>`;
 }
 
 function renderStats() {
-
-  const container =
-    document.getElementById(
-      "stats"
-    );
-
-
-  if (!container) {
-
-    return;
-
-  }
-
-
-  const stats =
-    calculateAchievementStats();
-
-
-  const html = `
-
-    ${renderStatGroup(
-      "General · All Palmon",
-      stats.general
-    )}
-
-    ${renderStatGroup(
-      "Water Palmon",
-      stats.elements.Water
-    )}
-
-    ${renderStatGroup(
-      "Fire Palmon",
-      stats.elements.Fire
-    )}
-
-    ${renderStatGroup(
-      "Earth Palmon",
-      stats.elements.Earth
-    )}
-
-    ${renderStatGroup(
-      "Electric Palmon",
-      stats.elements.Electric
-    )}
-
-  `;
-
-
-  if (
-    html.trim() === ""
-  ) {
-
-    container.innerHTML = `
-      <div class="stat-card">
-
-        <span class="stat-name">
-          No stats selected yet.
-        </span>
-
-      </div>
-    `;
-
-    return;
-
-  }
-
-
-  container.innerHTML =
-    html;
-
+  const container = document.getElementById("stats");
+  if (!container) return;
+  const planning = buildMode === "plan";
+  const stats = calculateAchievementStats();
+  const baseline = planning ? calculateAchievementStats(plannerState.current) : null;
+  const groups = [["General · All Palmon", stats.general, baseline?.general],
+    ...["Water","Fire","Earth","Electric"].map(element =>
+      [element + " Palmon", stats.elements[element], baseline?.elements[element]])];
+  const html = groups.map(args => renderStatGroup(...args)).join("");
+  container.innerHTML = (planning ? `
+    <div class="achievement-stat-comparison-controls">
+      <label><input id="achievement-changed-stats-only" type="checkbox" ${changedStatsOnly ? "checked" : ""}> Changed only</label>
+      <span>pp = percentage points</span>
+    </div>` : "") + (html || `<div class="stat-card"><span class="stat-name">${planning && changedStatsOnly ? "No stat changes yet." : "No stats selected yet."}</span></div>`);
+  document.getElementById("achievement-changed-stats-only")?.addEventListener("change", event => {
+    changedStatsOnly = event.target.checked;
+    renderStats();
+  });
 }
-
 
 // =============================
 // RENDER SUMMARY
@@ -1465,7 +1360,7 @@ function renderSummary() {
     ? "Try upgrades or redistribute tokens without changing your current progress."
     : "Enter your actual in-game achievement levels and owned UR Tokens.";
   document.getElementById("achievement-stats-title").textContent =
-    planning ? "Planned Stats" : "Current Stats";
+    planning ? "Stat Comparison" : "Current Stats";
 }
 
 // =============================
