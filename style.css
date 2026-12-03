@@ -13827,3 +13827,15 @@ button.team-traits-selected-card {
   #page-equipment .equipment-overlay-balance { padding: 7px 9px; }
   #page-equipment.has-equipment-overlay { padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Completion confirmation and resource actions */
+#page-equipment .equipment-overlay-actions { display: grid; gap: 6px; }
+#page-equipment .equipment-completion-panel { padding: 16px; margin: 16px 0; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+#page-equipment .equipment-completion-panel h3 { margin: 0 0 8px; }
+#page-equipment .equipment-completion-panel p { font-size: 13px; color: var(--muted); }
+#page-equipment .equipment-completion-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+#page-equipment .equipment-resource-overlay button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 480px) {
+  #page-equipment .equipment-overlay-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; flex-wrap: wrap; }
+  #page-equipment.has-equipment-overlay { padding-bottom: calc(210px + env(safe-area-inset-bottom, 0px)); }
+}
