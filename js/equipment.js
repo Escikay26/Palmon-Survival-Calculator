@@ -30,6 +30,8 @@ let equipmentData = null;
 let palmonNameById = {};
 
 let items = [];
+let currentItems = [];
+let plannedItems = [];
 
 let buildMode =
   "unlimited";
@@ -235,24 +237,53 @@ initEquipmentSystem() {
 // SAVE / LOAD
 // ========================================
 
-function saveState() {
-  saveEquipmentState({
-    items,
-    buildMode,
-    temperitCounts,
-    ownedOpusPearls,
-    budgetBaseCost,
-    budgetBaseItems,
-    nextInstanceId
-  });
-
-  window.dispatchEvent(
-    new CustomEvent(
-      "equipment-state-changed"
-    )
-  );
+function copyInventory(inventory) {
+  return inventory.map(item => ({ ...item }));
 }
 
+export function reconcileEquipmentPlan(previous, current, planned) {
+  const old = new Map(previous.map(item => [item.instanceId, item]));
+  const targets = new Map(planned.map(item => [item.instanceId, item]));
+  return current.map(item => {
+    const base = old.get(item.instanceId);
+    const target = targets.get(item.instanceId);
+    if (!base || !target || base.equipmentId !== item.equipmentId) return { ...item };
+    return {
+      ...item,
+      enhancementLevel: target.enhancementLevel === base.enhancementLevel
+        ? item.enhancementLevel : Math.max(item.enhancementLevel, target.enhancementLevel),
+      ascensionLevel: target.ascensionLevel === base.ascensionLevel
+        ? item.ascensionLevel : Math.max(item.ascensionLevel, target.ascensionLevel)
+    };
+  });
+}
+
+function refreshEquipmentBaseline() {
+  budgetBaseItems = Object.fromEntries(currentItems.map(item => [item.instanceId, {
+    enhancementLevel: item.enhancementLevel, ascensionLevel: item.ascensionLevel
+  }]));
+  budgetBaseCost = currentItems.reduce((total, item) => {
+    const cost = getItemCost(item);
+    total.enhancementXp += cost.enhancementXp;
+    total.opusPearls += cost.opusPearls;
+    return total;
+  }, { enhancementXp: 0, opusPearls: 0 });
+}
+
+function saveState() {
+  if (buildMode === "unlimited") {
+    plannedItems = reconcileEquipmentPlan(currentItems, items, plannedItems);
+    currentItems = copyInventory(items);
+  } else {
+    plannedItems = copyInventory(items);
+  }
+  refreshEquipmentBaseline();
+  saveEquipmentState({
+    items, currentItems, plannedItems, buildMode, temperitCounts,
+    ownedOpusPearls, budgetBaseCost, budgetBaseItems, nextInstanceId
+  });
+  window.dispatchEvent(new CustomEvent("equipment-state-changed"));
+}
 
 function loadSavedState() {
   const data =
@@ -502,6 +533,33 @@ function loadSavedState() {
       calculateInventoryCost();
   }
 
+
+  // Preserve old Budget Build targets, using its saved baseline as actual inventory.
+  const normalizeInventory = inventory => inventory.map(item => ({
+    instanceId: String(item.instanceId || ""),
+    equipmentId: String(item.equipmentId || ""),
+    enhancementLevel: normalizeEquipmentLevel(item.enhancementLevel),
+    ascensionLevel: normalizeEquipmentAscension(item.ascensionLevel)
+  })).filter(item => item.instanceId && getEquipmentDefinition(equipmentData, item.equipmentId));
+  currentItems = data.currentItems !== null
+    ? normalizeInventory(data.currentItems)
+    : items.map(item => ({ ...item, ...(buildMode === "budget" ? budgetBaseItems[item.instanceId] : {}) }));
+  plannedItems = data.plannedItems !== null
+    ? normalizeInventory(data.plannedItems) : copyInventory(items);
+  // Equipment refunds are not confirmed: preserve inventory but plan upgrades only.
+  const targets = new Map(plannedItems.map(item => [item.instanceId, item]));
+  plannedItems = currentItems.map(item => {
+    const target = targets.get(item.instanceId);
+    return { ...item,
+      enhancementLevel: Math.max(item.enhancementLevel, target?.enhancementLevel || 0),
+      ascensionLevel: Math.max(item.ascensionLevel, target?.ascensionLevel || 0)
+    };
+  });
+  nextInstanceId = Math.max(nextInstanceId, ...currentItems.map(item =>
+    (Number(item.instanceId.replace(/^eq-/, "")) || 0) + 1));
+  buildMode = "unlimited";
+  items = copyInventory(currentItems);
+  refreshEquipmentBaseline();
 
   // Existing inventory starts compact.
   // Newly created items are opened automatically.
@@ -1026,248 +1084,39 @@ function getPlanCostDelta() {
 // LEVEL CHANGES
 // ========================================
 
-function setEnhancementLevel(
-  instanceId,
-  requestedLevel
-) {
-  const item =
-    getItem(
-      instanceId
-    );
-
-  if (!item) {
-    return;
-  }
-
-  const currentLevel =
-    item.enhancementLevel;
-
-  let targetLevel =
-    normalizeEquipmentLevel(
-      requestedLevel
-    );
-
-  budgetWarning = "";
-
-  if (
-    buildMode ===
-      "budget" &&
-    targetLevel >
-      currentLevel
-  ) {
-    const available =
-      Math.max(
-        0,
-        getAvailableBudget()
-          .enhancementXp
-      );
-
-    const currentCost =
-      getEquipmentEnhancementCostForLevel(
-        equipmentData,
-        currentLevel
-      );
-
-    let affordableLevel =
-      currentLevel;
-
-    for (
-      let level =
-        currentLevel + 1;
-      level <=
-        targetLevel;
-      level += 1
-    ) {
-      const targetCost =
-        getEquipmentEnhancementCostForLevel(
-          equipmentData,
-          level
-        );
-
-      if (
-        targetCost -
-          currentCost <=
-        available
-      ) {
-        affordableLevel =
-          level;
-      }
-      else {
-        break;
-      }
-    }
-
-    if (
-      affordableLevel <
-      targetLevel
-    ) {
-      targetLevel =
-        affordableLevel;
-
-      budgetWarning =
-        "Enhancement target was limited to the highest level your current XP budget can afford.";
-    }
-  }
-
-  item.enhancementLevel =
-    targetLevel;
-
+function setEnhancementLevel(instanceId, requestedLevel) {
+  const item = getItem(instanceId);
+  if (!item) return;
+  const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.enhancementLevel || 0 : 0;
+  item.enhancementLevel = Math.max(minimum, normalizeEquipmentLevel(requestedLevel));
   saveState();
-
   render();
 }
 
-
-function setAscensionLevel(
-  instanceId,
-  requestedAscension
-) {
-  const item =
-    getItem(
-      instanceId
-    );
-
-  if (!item) {
-    return;
-  }
-
-  const currentAscension =
-    item.ascensionLevel;
-
-  let targetAscension =
-    normalizeEquipmentAscension(
-      requestedAscension
-    );
-
-  budgetWarning = "";
-
-  if (
-    buildMode ===
-      "budget" &&
-    targetAscension >
-      currentAscension
-  ) {
-    const available =
-      Math.max(
-        0,
-        getAvailableBudget()
-          .opusPearls
-      );
-
-    const currentCost =
-      getEquipmentAscensionCostForLevel(
-        equipmentData,
-        currentAscension
-      );
-
-    let affordableAscension =
-      currentAscension;
-
-    for (
-      let ascension =
-        currentAscension + 1;
-      ascension <=
-        targetAscension;
-      ascension += 1
-    ) {
-      const targetCost =
-        getEquipmentAscensionCostForLevel(
-          equipmentData,
-          ascension
-        );
-
-      if (
-        targetCost -
-          currentCost <=
-        available
-      ) {
-        affordableAscension =
-          ascension;
-      }
-      else {
-        break;
-      }
-    }
-
-    if (
-      affordableAscension <
-      targetAscension
-    ) {
-      targetAscension =
-        affordableAscension;
-
-      budgetWarning =
-        "Ascension target was limited to the highest level your current Opus Pearl budget can afford.";
-    }
-  }
-
-  item.ascensionLevel =
-    targetAscension;
-
+function setAscensionLevel(instanceId, requestedAscension) {
+  const item = getItem(instanceId);
+  if (!item) return;
+  const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.ascensionLevel || 0 : 0;
+  item.ascensionLevel = Math.max(minimum, normalizeEquipmentAscension(requestedAscension));
   saveState();
-
   render();
 }
-
 
 // ========================================
 // BUILD MODE
 // ========================================
 
-function setBuildMode(
-  newMode
-) {
-  if (
-    newMode ===
-    buildMode
-  ) {
-    return;
-  }
-
+function setBuildMode(newMode) {
+  if (!["budget", "unlimited"].includes(newMode) || newMode === buildMode) return;
+  buildMode = newMode;
+  items = copyInventory(newMode === "budget" ? plannedItems : currentItems);
+  refreshEquipmentBaseline();
+  activeAddCategory = null;
   budgetWarning = "";
-
-  if (
-    newMode ===
-    "budget"
-  ) {
-    budgetBaseCost =
-      calculateInventoryCost();
-
-    budgetBaseItems =
-      createBudgetSnapshot();
-
-    buildMode =
-      "budget";
-
-    activeAddCategory =
-      null;
-  }
-
-  else {
-    buildMode =
-      "unlimited";
-
-    budgetBaseCost = {
-      enhancementXp: 0,
-      opusPearls: 0
-    };
-
-    budgetBaseItems = {};
-
-    if (
-      selectedEquipmentFilter ===
-      "changed"
-    ) {
-      selectedEquipmentFilter =
-        "all";
-    }
-  }
-
+  if (newMode === "unlimited" && selectedEquipmentFilter === "changed") selectedEquipmentFilter = "all";
   saveState();
-
   render();
 }
-
 
 function resetPlan(
   instanceId = null
@@ -1741,10 +1590,7 @@ function renderItemCard(
       item.instanceId
     );
 
-  const assignment =
-    getEquipmentAssignment(
-      item.instanceId
-    );
+
 
   const stats =
     getEquipmentStats({
@@ -1824,24 +1670,7 @@ function renderItemCard(
             )}
           </p>
 
-          ${
-            assignment
-              ? `
-                <div class="equipment-assignment-badge">
-                  Equipped by
-                  <strong>
-                    ${assignment.palmonName}
-                  </strong>
-                  ·
-                  ${assignment.teamName}
-                </div>
-              `
-              : `
-                <div class="equipment-unassigned-badge">
-                  Unassigned
-                </div>
-              `
-          }
+
         </div>
 
 
@@ -1958,7 +1787,7 @@ function renderItemCard(
             type="button"
             data-equipment-level-step="-10"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel <= 0 ? "disabled" : ""}
+            ${item.enhancementLevel <= (buildMode === "budget" ? budgetBaseItems[item.instanceId]?.enhancementLevel || 0 : 0) ? "disabled" : ""}
           >
             −10
           </button>
@@ -1967,7 +1796,7 @@ function renderItemCard(
             type="button"
             data-equipment-level-step="-1"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel <= 0 ? "disabled" : ""}
+            ${item.enhancementLevel <= (buildMode === "budget" ? budgetBaseItems[item.instanceId]?.enhancementLevel || 0 : 0) ? "disabled" : ""}
           >
             −1
           </button>
@@ -2062,7 +1891,7 @@ function renderItemCard(
             type="button"
             data-equipment-ascension-step="-1"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.ascensionLevel <= 0 ? "disabled" : ""}
+            ${item.ascensionLevel <= (buildMode === "budget" ? budgetBaseItems[item.instanceId]?.ascensionLevel || 0 : 0) ? "disabled" : ""}
           >
             −1
           </button>
@@ -2231,7 +2060,7 @@ function renderCategory(
             title="${
               buildMode ===
                 "budget"
-                ? "Switch to Unlimited mode to change the inventory."
+                ? "Switch to Current Progress to change the inventory."
                 : `Add ${category.name}`
             }"
           >
@@ -2324,13 +2153,11 @@ function render() {
 
         <div>
           <h3>
-            Build Mode
+            Progress &amp; Planning
           </h3>
 
           <p>
-            Use Unlimited to recreate your current inventory.
-            Enter the Temperit and Opus Pearls you own, then
-            switch to Budget Build to plan your upgrades.
+            Enter your actual inventory and resources, then open Upgrade Plan to compare upgrades.
           </p>
         </div>
 
@@ -2347,7 +2174,7 @@ function render() {
             }"
             data-equipment-build-mode="unlimited"
           >
-            Unlimited
+            Current Progress
           </button>
 
           <button
@@ -2360,7 +2187,7 @@ function render() {
             }"
             data-equipment-build-mode="budget"
           >
-            Budget Build
+            Upgrade Plan
           </button>
 
         </div>
@@ -2428,21 +2255,12 @@ function render() {
         <div class="summary-card">
 
           <span class="summary-label">
-            Available XP
+            ${buildMode === "budget" && available.enhancementXp < 0 ? "XP needed" : "Available XP"}
           </span>
 
           <strong>
             ${
-              buildMode ===
-                "unlimited"
-                ? "Unlimited"
-                : formatNumber(
-                    Math.max(
-                      0,
-                      available
-                        .enhancementXp
-                    )
-                  )
+              buildMode === "unlimited" ? formatNumber(ownedEnhancementXp) : formatNumber(Math.abs(available.enhancementXp))
             }
           </strong>
 
@@ -2499,21 +2317,12 @@ function render() {
         <div class="summary-card">
 
           <span class="summary-label">
-            Available Pearls
+            ${buildMode === "budget" && available.opusPearls < 0 ? "Opus Pearls needed" : "Available Pearls"}
           </span>
 
           <strong>
             ${
-              buildMode ===
-                "unlimited"
-                ? "Unlimited"
-                : formatNumber(
-                    Math.max(
-                      0,
-                      available
-                        .opusPearls
-                    )
-                  )
+              buildMode === "unlimited" ? formatNumber(ownedOpusPearls) : formatNumber(Math.abs(available.opusPearls))
             }
           </strong>
 
@@ -2557,8 +2366,8 @@ function render() {
           ${
             buildMode ===
               "budget"
-              ? "Budget Build keeps your current inventory fixed. Temperit is converted into Enhancement XP automatically; downgrading frees that XP and Opus Pearl budget for other planned upgrades."
-              : "Configure the equipment you currently own here. Temperit is the only Enhancement XP source. Each saved item will later be assignable to exactly one Palmon in the Team Overview."
+              ? "Your current inventory stays unchanged. Targets may exceed your available resources. Planned upgrades can be reduced back to current progress."
+              : "Configure the equipment you currently own here. Temperit is converted into Enhancement XP."
           }
         </span>
 
