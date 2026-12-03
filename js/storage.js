@@ -213,6 +213,95 @@ export function saveAchievementState(
 
 
 // =============================
+// ACHIEVEMENT PROGRESS / PLAN (v2)
+// =============================
+
+// Keep the legacy API intact until the Achievement UI is migrated.
+// This reader never rewrites localStorage during migration.
+function achievementMap(value) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? { ...value }
+    : {};
+}
+
+function achievementProgress(levels, unlocked) {
+  const progress = {
+    levels: achievementMap(levels),
+    unlocked: achievementMap(unlocked)
+  };
+
+  // Older saves did not always include explicit unlock flags.
+  for (const [name, level] of Object.entries(progress.levels)) {
+    if (Number(level) > 0) progress.unlocked[name] = true;
+  }
+  return progress;
+}
+
+export function migrateAchievementPlannerState(value) {
+  const data = achievementMap(value);
+  const tokens = Number(data.ownedTokens);
+  const ownedTokens = Number.isFinite(tokens)
+    ? Math.max(0, Math.floor(tokens))
+    : 0;
+
+  if (data.schemaVersion === 2) {
+    return {
+      schemaVersion: 2,
+      element: data.element || "Water",
+      ownedTokens,
+      current: achievementProgress(data.current?.levels, data.current?.unlocked),
+      planned: achievementProgress(data.planned?.levels, data.planned?.unlocked)
+    };
+  }
+
+  const planned = achievementProgress(data.levels, data.unlocked);
+  const isBudget = data.buildMode === "budget";
+  const hasSnapshot = ["budgetBaseLevels", "budgetBaseUnlocked"].every(
+    key => data[key] && typeof data[key] === "object" && !Array.isArray(data[key])
+  );
+  const baseline = achievementProgress(data.budgetBaseLevels, data.budgetBaseUnlocked);
+  const hasBaselineEntries = Object.keys(baseline.levels).length > 0 ||
+    Object.keys(baseline.unlocked).length > 0;
+  // A zero-cost, explicitly stored empty baseline is a valid starting point.
+  // A positive-cost baseline without entries cannot be reconstructed.
+  const usableBaseline = hasSnapshot && (hasBaselineEntries || Number(data.budgetBaseCost) === 0);
+  const current = isBudget && usableBaseline
+    ? baseline
+    : achievementProgress(planned.levels, planned.unlocked);
+
+  return {
+    schemaVersion: 2,
+    element: data.element || "Water",
+    ownedTokens,
+    current,
+    planned
+  };
+}
+
+export function loadAchievementPlannerState() {
+  try {
+    return migrateAchievementPlannerState(
+      JSON.parse(localStorage.getItem(ACHIEVEMENT_STORAGE_KEY))
+    );
+  } catch (error) {
+    console.error("Could not load achievement planner save.", error);
+    return migrateAchievementPlannerState(null);
+  }
+}
+
+// Call only after switching the Achievement UI to the v2 API.
+// A legacy UI must not write over the new schema.
+export function saveAchievementPlannerState(state) {
+  if (state?.schemaVersion !== 2) {
+    throw new TypeError("Expected achievement planner schema version 2.");
+  }
+  localStorage.setItem(
+    ACHIEVEMENT_STORAGE_KEY,
+    JSON.stringify(migrateAchievementPlannerState(state))
+  );
+}
+
+// =============================
 // EQUIPMENT
 // =============================
 
