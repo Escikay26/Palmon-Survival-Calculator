@@ -1128,6 +1128,7 @@ function setBuildMode(newMode) {
   if (!getItem(selectedItemId)) selectedItemId = null;
   refreshEquipmentBaseline();
   equipmentPickerOpen = false;
+  completionOpen = false;
   budgetWarning = "";
   if (newMode === "unlimited" && selectedEquipmentFilter === "changed") selectedEquipmentFilter = "all";
   saveState();
@@ -1137,6 +1138,7 @@ function setBuildMode(newMode) {
 function resetPlan(
   instanceId = null
 ) {
+  completionOpen = false;
   if (
     buildMode !==
     "budget"
@@ -1314,6 +1316,55 @@ function renderPlanComparison(item, definition, plannedStats) {
   </div>`;
 }
 
+export function canCompleteEquipmentPlan(cost, owned, changed) {
+  return changed && Number.isFinite(cost.opusPearls) && Number.isFinite(cost.enhancementXp) &&
+    cost.opusPearls >= 0 && cost.enhancementXp >= 0 &&
+    cost.opusPearls <= owned.opusPearls && cost.enhancementXp <= owned.enhancementXp;
+}
+
+let completionOpen = false;
+function completeEquipmentPlan() {
+  const cost = getPlanCostDelta();
+  if (buildMode !== "budget" || !canCompleteEquipmentPlan(cost,
+    { opusPearls: ownedOpusPearls, enhancementXp: getOwnedEnhancementXp() }, items.some(isEquipmentItemChanged))) return;
+  const remaining = { ...temperitCounts };
+  if (cost.enhancementXp > 0) {
+    for (const type of ["large", "medium", "small"]) {
+      const field = document.querySelector('[data-equipment-remaining="' + type + '"]');
+      const value = Number(field?.value);
+      if (!field || field.value.trim() === "" || !Number.isSafeInteger(value) || value < 0 || value > temperitCounts[type]) {
+        budgetWarning = "Enter valid remaining Temperit counts after completing the upgrades.";
+        render();
+        return;
+      }
+      remaining[type] = value;
+    }
+  }
+  if (!window.confirm("Confirm that all planned upgrades have been completed in the game?")) return;
+  ownedOpusPearls -= cost.opusPearls;
+  temperitCounts = remaining;
+  currentItems = copyInventory(items);
+  plannedItems = copyInventory(items);
+  completionOpen = false;
+  budgetWarning = "";
+  buildMode = "unlimited";
+  selectedEquipmentFilter = "all";
+  saveState();
+  render();
+}
+
+function renderEquipmentCompletion() {
+  if (buildMode !== "budget" || !completionOpen) return "";
+  const cost = getPlanCostDelta();
+  return `<section class="equipment-completion-panel">
+    <h3>Mark as Completed</h3>
+    <p>Only confirm after performing the upgrades in the game. ${formatNumber(cost.opusPearls)} Opus Pearls will be deducted.</p>
+    ${cost.enhancementXp > 0 ? `<p>Enter your actual remaining Temperit after the upgrades. XP carryover and item consumption are not confirmed.</p>
+      <div class="equipment-temperit-grid">${["large","medium","small"].map(type => `<label class="equipment-temperit-input"><span>${type}</span><input type="number" min="0" max="${temperitCounts[type]}" step="1" data-equipment-remaining="${type}" required></label>`).join("")}</div>` : ""}
+    <div class="equipment-completion-actions"><button type="button" class="equipment-card-action" data-equipment-complete-cancel>Cancel</button><button type="button" class="equipment-add-button" data-equipment-complete-confirm>Confirm completion</button></div>
+  </section>`;
+}
+
 function renderEquipmentResourceOverlay(available, planDelta) {
   if (buildMode !== "budget") return "";
   const balance = (label, value, cost) => `<div class="equipment-overlay-balance ${value < 0 ? "is-needed" : ""}">
@@ -1322,7 +1373,7 @@ function renderEquipmentResourceOverlay(available, planDelta) {
   return `<aside class="equipment-resource-overlay" aria-label="Equipment plan resources" role="status" aria-atomic="true">
     ${balance("Opus Pearls", available.opusPearls, planDelta.opusPearls)}
     ${balance("Enhancement XP", available.enhancementXp, planDelta.enhancementXp)}
-    <button type="button" class="equipment-reset-plan-button" data-equipment-reset-plan ${items.some(isEquipmentItemChanged) ? "" : "disabled"}>Reset Plan</button>
+    <div class="equipment-overlay-actions"><button type="button" class="equipment-reset-plan-button" data-equipment-reset-plan ${items.some(isEquipmentItemChanged) ? "" : "disabled"}>Reset Plan</button><button type="button" class="equipment-add-button" data-equipment-complete-open ${canCompleteEquipmentPlan(planDelta, { opusPearls: ownedOpusPearls, enhancementXp: getOwnedEnhancementXp() }, items.some(isEquipmentItemChanged)) ? "" : "disabled"}>Mark as Completed</button></div>
   </aside>`;
 }
 
@@ -2032,6 +2083,7 @@ function render() {
       ${renderCompactInventory()}
 
     </section>
+    ${renderEquipmentCompletion()}
     ${renderEquipmentResourceOverlay(available, planDelta)}
 
   `;
@@ -2144,6 +2196,9 @@ function addHelpListeners() {
 // ========================================
 
 function addListeners() {
+  document.querySelector("[data-equipment-complete-open]")?.addEventListener("click", () => { completionOpen = true; render(); document.querySelector(".equipment-completion-panel")?.scrollIntoView({block:"center"}); });
+  document.querySelector("[data-equipment-complete-cancel]")?.addEventListener("click", () => { completionOpen = false; render(); });
+  document.querySelector("[data-equipment-complete-confirm]")?.addEventListener("click", completeEquipmentPlan);
   document.querySelectorAll("[data-equipment-ascension-target]").forEach(button => {
     button.addEventListener("click", () => {
       const instanceId = button.dataset.equipmentInstanceId;
