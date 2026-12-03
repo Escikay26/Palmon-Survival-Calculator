@@ -14,16 +14,13 @@ import {
   initResearchSystem
 } from "./research.js";
 
-import {
-  initTeamOverview
-} from "./team-overview.js";
+import { renderOverview } from "./overview.js";
 
 import {
   clearAchievementState,
   clearEquipmentState,
   clearBossPalmonState,
   clearResearchState,
-  clearTeamState,
   clearAllPlannerState
 } from "./storage.js";
 
@@ -91,6 +88,7 @@ function showPage(
   targetPage.classList.add(
     "active"
   );
+  if (pageName === "overview") renderOverview();
 
 
   const activeButton =
@@ -123,7 +121,7 @@ function showPage(
 function addNavigationListeners() {
   document
     .querySelectorAll(
-      ".nav-button"
+      ".nav-button, .hub-tool[data-page]"
     )
     .forEach(
       button => {
@@ -212,26 +210,10 @@ function addResetListeners() {
       "reset-all-button",
 
     message:
-      "Reset ALL saved calculator progress?\n\nTeams, Achievements, Equipment, Boss Palmon and Research will all be reset.",
+      "Reset ALL saved calculator progress?\n\nAchievements, Equipment, Boss Palmon, Research and previously saved Teams will all be reset.",
 
     reset:
       clearAllPlannerState
-  });
-
-
-  // ---------------------------------
-  // TEAMS / OVERVIEW
-  // ---------------------------------
-
-  addResetListener({
-    buttonId:
-      "team-reset-button",
-
-    message:
-      "Reset all Teams and Palmon assignments?",
-
-    reset:
-      clearTeamState
   });
 
 
@@ -323,10 +305,8 @@ async function startApp() {
   ]);
 
 
-  // The Team Overview consumes the live
-  // Achievement / Research / Boss state,
-  // so initialize it after those systems.
-  await initTeamOverview();
+  // Team builder code and saved assignments are retained but no longer initialized.
+  if (currentPage === "overview") renderOverview();
 }
 
 
