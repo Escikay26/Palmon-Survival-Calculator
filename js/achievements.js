@@ -177,7 +177,7 @@ function saveState() {
       }
     }
     plannerState.current = snapshot;
-    plannerState.planned = planned;
+    plannerState.planned = normalizeAchievementDependencies(achievements, planned);
     lastCurrentSnapshot = copyProgress(snapshot);
   } else {
     plannerState.planned = snapshot;
@@ -187,6 +187,7 @@ function saveState() {
 }
 
 function showProgress(view) {
+  dependencyNotice = "";
   buildMode = view;
   const current = plannerState.current;
   budgetBaseLevels = { ...current.levels };
@@ -212,29 +213,9 @@ function loadSavedState() {
 // AVAILABILITY
 // =============================
 
-function isAvailable(
-  achievement
-) {
-  const unlocked =
-    unlockedAchievements[
-      achievement.name
-    ] === true;
-
-  if (!unlocked) {
-    return false;
-  }
-
-  if (!achievement.prerequisite) {
-    return true;
-  }
-
-  return (
-    getLevel(
-      achievement.prerequisite
-    ) === 6
-  );
+function isAvailable(achievement) {
+  return unlockedAchievements[achievement.name] === true;
 }
-
 
 // =============================
 // CURRENT LEVEL
@@ -256,77 +237,81 @@ function getLevel(
 // PREREQUISITE STATES
 // =============================
 
-function updatePrerequisiteStates() {
-
-  achievements.forEach(
-    achievement => {
-
-      const unlocked =
-        unlockedAchievements[
-          achievement.name
-        ] === true;
-
-
-      if (!unlocked) {
-
-        return;
-
+export function normalizeAchievementDependencies(definitions, progress) {
+  const levels = progress.levels;
+  const unlocked = progress.unlocked;
+  for (const item of definitions) {
+    if (unlocked[item.name] === true && !(Number(levels[item.name]) >= 1)) levels[item.name] = 1;
+  }
+  let changed;
+  do {
+    changed = false;
+    for (const item of definitions) {
+      if (unlocked[item.name] === true && Number(levels[item.name]) > 1 &&
+          item.prerequisite && !(unlocked[item.prerequisite] === true && Number(levels[item.prerequisite]) === 6)) {
+        levels[item.name] = 1;
+        changed = true;
       }
-
-
-      // Ein freigeschaltetes
-      // Achievement ist immer
-      // mindestens Level 1.
-      if (
-        getLevel(
-          achievement.name
-        ) < 1
-      ) {
-
-        selectedLevels[
-          achievement.name
-        ] = 1;
-
-      }
-
-
-      if (
-        !achievement.prerequisite
-      ) {
-
-        return;
-
-      }
-
-
-      const prerequisiteLevel =
-        getLevel(
-          achievement.prerequisite
-        );
-
-
-      // Sinkt die Voraussetzung
-      // wieder unter Level 6,
-      // fällt das Achievement
-      // auf Level 1 zurück.
-      if (
-        prerequisiteLevel < 6 &&
-        getLevel(
-          achievement.name
-        ) > 1
-      ) {
-
-        selectedLevels[
-          achievement.name
-        ] = 1;
-
-      }
-
     }
-  );
-
+  } while (changed);
+  return progress;
 }
 
+export function planAchievementLevel(definitions, progress, name, target) {
+  const byName = new Map(definitions.map(item => [item.name, item]));
+  const item = byName.get(name);
+  if (!item || progress.unlocked[name] !== true || !item.levels.some(row => row.level === target)) return null;
+  const next = { levels: { ...progress.levels }, unlocked: { ...progress.unlocked } };
+  const visiting = new Set([name]);
+  function ensurePrerequisite(key) {
+    if (visiting.has(key)) return false;
+    const prerequisite = byName.get(key);
+    if (!prerequisite || !prerequisite.levels.some(row => row.level === 6)) return false;
+    visiting.add(key);
+    if (prerequisite.prerequisite && !ensurePrerequisite(prerequisite.prerequisite)) return false;
+    next.unlocked[key] = true;
+    next.levels[key] = 6;
+    visiting.delete(key);
+    return true;
+  }
+  if (target > 1 && item.prerequisite && !ensurePrerequisite(item.prerequisite)) return null;
+  next.levels[name] = target;
+  return normalizeAchievementDependencies(definitions, next);
+}
+
+export function getAchievementProgressCost(definitions, progress) {
+  return definitions.reduce((total, item) => {
+    if (progress.unlocked[item.name] !== true) return total;
+    const target = Number(progress.levels[item.name]) || 1;
+    return total + item.levels.reduce((sum, row) => sum + (row.level <= target ? row.cost : 0), 0);
+  }, 0);
+}
+
+function updatePrerequisiteStates() {
+  normalizeAchievementDependencies(achievements, {
+    levels: selectedLevels,
+    unlocked: unlockedAchievements
+  });
+}
+
+let dependencyNotice = "";
+
+function applyAchievementLevel(name, level) {
+  const before = createAchievementBudgetSnapshot();
+  const next = planAchievementLevel(achievements, before, name, level);
+  if (!next) return;
+  const changes = achievements.filter(item => item.name !== name &&
+    (Number(before.levels[item.name] || 0) !== Number(next.levels[item.name] || 0) ||
+     Boolean(before.unlocked[item.name]) !== Boolean(next.unlocked[item.name])));
+  dependencyNotice = changes.length
+    ? "Automatically adjusted: " + changes.map(item =>
+        item.name + " Lv. " + (before.levels[item.name] || 0) + " → " + next.levels[item.name]).join(", ")
+    : "";
+  selectedLevels = next.levels;
+  unlockedAchievements = next.unlocked;
+  saveState();
+  render();
+}
 
 // =============================
 // UNLOCK
@@ -335,6 +320,7 @@ function updatePrerequisiteStates() {
 function unlockAchievement(
   achievementName
 ) {
+  dependencyNotice = "";
 
   const achievement =
     achievements.find(
@@ -472,71 +458,24 @@ function getAchievementCost(
 // NEXT COST
 // =============================
 
-function getNextCost(
-  achievement
-) {
-
-  const currentLevel =
-    getLevel(
-      achievement.name
-    );
-
-
-  if (
-    currentLevel >= 6
-  ) {
-
-    return null;
-
-  }
-
-
-  const nextLevel =
-    currentLevel + 1;
-
-
-  const data =
-    achievement.levels.find(
-      level =>
-        level.level ===
-        nextLevel
-    );
-
-
-  return (
-    data
-      ? data.cost
-      : null
-  );
-
+function getNextCost(achievement) {
+  const level = Number(getLevel(achievement.name));
+  if (level >= 6) return null;
+  const before = createAchievementBudgetSnapshot();
+  const next = planAchievementLevel(achievements, before, achievement.name, level + 1);
+  return next ? getAchievementProgressCost(achievements, next) -
+    getAchievementProgressCost(achievements, before) : null;
 }
-
 
 // =============================
 // TOTAL COST
 // =============================
 
 function calculateTotalCost() {
-
-  return achievements.reduce(
-    (
-      total,
-      achievement
-    ) => {
-
-      return (
-        total +
-        getAchievementCost(
-          achievement
-        )
-      );
-
-    },
-    0
-  );
-
+  return getAchievementProgressCost(achievements, {
+    levels: selectedLevels, unlocked: unlockedAchievements
+  });
 }
-
 
 // =============================
 // BUDGET SNAPSHOT
@@ -633,6 +572,7 @@ function hasAchievementPlanChanges() {
 
 
 function resetAchievementPlan() {
+  dependencyNotice = "";
 
   if (
     buildMode !==
@@ -692,14 +632,7 @@ function getAvailableTokens() {
 }
 
 
-function canAffordLevel() {
-  // A plan may exceed the currently owned UR Tokens.
-  return true;
-}
 
-function getMissingTokens() {
-  return 0;
-}
 
 // =============================
 // NEXT UPGRADE COSTS
@@ -1741,82 +1674,18 @@ function renderAchievements() {
         level++
       ) {
 
-        const affordable =
-          canAffordLevel(
-            achievement,
-            level
-          );
-
-
-        const disabled =
-          !available ||
-          !affordable;
-
-
-        let buttonTitle =
-          "";
-
-
-        if (
-          available &&
-          !affordable
-        ) {
-
-          const missingTokens =
-            getMissingTokens(
-              achievement,
-              level
-            );
-
-
-          buttonTitle =
-            `Not enough UR Tokens · Need ${formatNumber(
-              missingTokens
-            )} more`;
-
-        }
-
-
+        const disabled = !unlocked;
+        const buttonTitle = unlocked && level > 1 && !prerequisiteMet
+          ? "Automatically upgrades prerequisite achievements" : "";
         buttons += `
-          <button
-            class="
-              level-button
-              ${
-                unlocked &&
-                currentLevel ===
-                  level
-                  ? "active"
-                  : ""
-              }
-
-              ${
-                !affordable &&
-                available
-                  ? "unaffordable"
-                  : ""
-              }
-            "
-            data-name="${
-              achievement.name
-            }"
-            data-level="${level}"
-            ${
-              disabled
-                ? "disabled"
-                : ""
-            }
-            ${
-              buttonTitle
-                ? `title="${buttonTitle}"`
-                : ""
-            }
-          >
+          <button class="level-button ${unlocked && currentLevel === level ? "active" : ""}"
+            data-name="${achievement.name}" data-level="${level}"
+            ${disabled ? "disabled" : ""}
+            ${buttonTitle ? `title="${buttonTitle}"` : ""}>
             ${level}
           </button>
         `;
-
       }
-
 
       // -------------------------
       // COST
@@ -1899,7 +1768,7 @@ function renderAchievements() {
         // Die konkrete Voraussetzung steht
         // bereits oben im Meta-Bereich.
         lockMessage =
-          "✓ Unlocked · Upgrade locked";
+          "✓ Unlocked · Prerequisite will be upgraded automatically";
 
       }
 
@@ -2037,83 +1906,11 @@ function renderAchievements() {
 // =============================
 
 function addLevelListeners() {
-
-  document
-    .querySelectorAll(
-      ".level-button"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const name =
-              button.dataset.name;
-
-
-            const level =
-              Number(
-                button.dataset.level
-              );
-
-
-            const achievement =
-              achievements.find(
-                item =>
-                  item.name ===
-                  name
-              );
-
-
-            if (!achievement) {
-
-              return;
-
-            }
-
-
-            if (
-              !isAvailable(
-                achievement
-              )
-            ) {
-
-              return;
-
-            }
-
-
-            if (
-              !canAffordLevel(
-                achievement,
-                level
-              )
-            ) {
-
-              return;
-
-            }
-
-
-            selectedLevels[
-              name
-            ] = level;
-
-
-            updatePrerequisiteStates();
-
-            saveState();
-
-            render();
-
-          }
-        );
-
-      }
-    );
-
+  document.querySelectorAll("#achievements .level-button").forEach(button => {
+    button.addEventListener("click", () => {
+      applyAchievementLevel(button.dataset.name, Number(button.dataset.level));
+    });
+  });
 }
 
 // =============================
@@ -2361,6 +2158,15 @@ function addHelpListeners() {
 // =============================
 
 function render() {
+  let notice = document.getElementById("achievement-dependency-notice");
+  if (!notice) {
+    notice = document.createElement("p");
+    notice.id = "achievement-dependency-notice";
+    notice.setAttribute("role", "status");
+    document.getElementById("achievements").before(notice);
+  }
+  notice.textContent = dependencyNotice;
+  notice.hidden = !dependencyNotice;
 
   renderSummary();
 
