@@ -309,6 +309,8 @@ export function loadEquipmentState() {
 
   const defaultState = {
     items: [],
+    currentItems: null,
+    plannedItems: null,
     buildMode: "unlimited",
     temperitCounts: {
       large: 0,
@@ -357,6 +359,9 @@ export function loadEquipmentState() {
         )
           ? data.items
           : [],
+
+      currentItems: Array.isArray(data.currentItems) ? data.currentItems : null,
+      plannedItems: Array.isArray(data.plannedItems) ? data.plannedItems : null,
 
       buildMode:
         data.buildMode ===
