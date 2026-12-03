@@ -15,6 +15,8 @@ import {
 } from "./research.js";
 
 import { renderOverview } from "./overview.js";
+import { renderOptimizer } from "./optimizer.js";
+import { exportPlannerBackup, importPlannerBackup } from "./storage.js";
 
 import {
   clearAchievementState,
@@ -89,6 +91,7 @@ function showPage(
     "active"
   );
   if (pageName === "overview") renderOverview();
+  if (pageName === "optimizer") renderOptimizer();
 
 
   const activeButton =
@@ -286,7 +289,30 @@ function addResetListeners() {
 // START APP
 // =============================
 
+function addBackupListeners() {
+  const status = document.getElementById("backup-status");
+  const file = document.getElementById("backup-file");
+  document.getElementById("backup-export")?.addEventListener("click",()=>{
+    try {
+      const url=URL.createObjectURL(new Blob([JSON.stringify(exportPlannerBackup(),null,2)],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download="palmon-backup-"+new Date().toISOString().slice(0,10)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      status.textContent="Backup exported.";
+    }catch(error){status.textContent=error.message;}
+  });
+  document.getElementById("backup-import")?.addEventListener("click",()=>file.click());
+  file?.addEventListener("change",async()=>{
+    try {
+      if(!file.files[0])return;
+      if(file.files[0].size>10000000)throw new Error("Backup exceeds 10 MB.");
+      const backup=JSON.parse(await file.files[0].text());
+      if(!confirm("Replace all locally saved progress with this backup? Export your current data first if needed."))return;
+      importPlannerBackup(backup);location.reload();
+    }catch(error){status.textContent="Import failed: "+error.message;}finally{file.value="";}
+  });
+}
+
 async function startApp() {
+  addBackupListeners();
 
   addNavigationListeners();
 
