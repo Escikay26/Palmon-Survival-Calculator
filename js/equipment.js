@@ -54,6 +54,7 @@ let budgetBaseItems = {};
 let nextInstanceId = 1;
 
 let activeAddCategory = null;
+let selectedItemId = null;
 
 let budgetWarning = "";
 
@@ -868,9 +869,9 @@ function createItem(
 
   nextInstanceId += 1;
 
-  collapsedItemIds.delete(
-    instanceId
-  );
+  selectedItemId = instanceId;
+  selectedEquipmentFilter = "all";
+  collapsedItemIds.delete(instanceId);
 
   activeAddCategory =
     null;
@@ -912,9 +913,9 @@ function duplicateItem(
 
   nextInstanceId += 1;
 
-  collapsedItemIds.delete(
-    newInstanceId
-  );
+  selectedItemId = newInstanceId;
+  selectedEquipmentFilter = "all";
+  collapsedItemIds.delete(newInstanceId);
 
   saveState();
 
@@ -959,9 +960,8 @@ function removeItem(
         instanceId
     );
 
-  collapsedItemIds.delete(
-    instanceId
-  );
+  if (selectedItemId === instanceId) selectedItemId = null;
+  collapsedItemIds.delete(instanceId);
 
   saveState();
 
@@ -1110,6 +1110,7 @@ function setBuildMode(newMode) {
   if (!["budget", "unlimited"].includes(newMode) || newMode === buildMode) return;
   buildMode = newMode;
   items = copyInventory(newMode === "budget" ? plannedItems : currentItems);
+  if (!getItem(selectedItemId)) selectedItemId = null;
   refreshEquipmentBaseline();
   activeAddCategory = null;
   budgetWarning = "";
@@ -1585,10 +1586,7 @@ function renderItemCard(
       item
     );
 
-  const isCollapsed =
-    collapsedItemIds.has(
-      item.instanceId
-    );
+  const isCollapsed = false;
 
 
 
@@ -1681,9 +1679,9 @@ function renderItemCard(
             type="button"
             data-equipment-toggle="${item.instanceId}"
             aria-expanded="${isCollapsed ? "false" : "true"}"
-            title="${isCollapsed ? "Expand equipment" : "Collapse equipment"}"
+            title="Close equipment editor"
           >
-            ${isCollapsed ? "▾" : "▴"}
+            Close
           </button>
 
           <button
@@ -1949,171 +1947,50 @@ function renderItemCard(
 }
 
 
-function renderCategory(
-  category
-) {
-  const categoryItems =
-    items.filter(
-      item =>
-        getDefinition(
-          item
-        )?.category ===
-        category.id
-    );
-
-  const visibleItems =
-    categoryItems.filter(
-      matchesEquipmentFilter
-    );
-
-  const isCollapsed =
-    collapsedCategoryIds.has(
-      category.id
-    );
-
-  const addOpen =
-    activeAddCategory ===
-      category.id &&
-    !isCollapsed;
-
-  const countText =
-    selectedEquipmentFilter ===
-      "all"
-      ? `${categoryItems.length} ${categoryItems.length === 1 ? "item" : "items"}`
-      : `${visibleItems.length} shown · ${categoryItems.length} total`;
-
-  const addOptions =
-    (
-      equipmentData?.rarities ||
-      []
-    )
-      .map(
-        rarity => {
-
-          const definition =
-            getEquipmentDefinitionByCategoryAndRarity(
-              equipmentData,
-              category.id,
-              rarity
-            );
-
-          if (!definition) {
-            return "";
-          }
-
-          return `
-            <button
-              type="button"
-              class="equipment-add-option"
-              data-equipment-add-id="${definition.id}"
-            >
-              <span class="equipment-rarity equipment-rarity-${rarity.toLowerCase()}">
-                ${rarity}
-              </span>
-
-              ${definition.name}
-            </button>
-          `;
-
-        }
-      )
-      .join("");
-
+function renderInventoryRow(item) {
+  const definition = getDefinition(item);
+  if (!definition) return "";
+  const base = buildMode === "budget" ? getBudgetBaseItem(item.instanceId) : null;
+  const changed = isEquipmentItemChanged(item);
+  const selected = selectedItemId === item.instanceId;
+  const ascension = getEquipmentAscensionLabel(equipmentData, item.ascensionLevel);
+  const baseAscension = base ? getEquipmentAscensionLabel(equipmentData, base.ascensionLevel) : "";
+  const level = base && base.enhancementLevel !== item.enhancementLevel
+    ? `${base.enhancementLevel} → ${item.enhancementLevel}` : item.enhancementLevel;
   return `
-    <section class="equipment-category ${isCollapsed ? "collapsed" : "expanded"}">
+    <button type="button" class="equipment-inventory-row ${selected ? "selected" : ""} ${changed ? "changed" : ""}"
+      data-equipment-select="${item.instanceId}" aria-expanded="${selected}" aria-controls="equipment-selected-editor">
+      <span class="equipment-row-rarity equipment-rarity equipment-rarity-${definition.rarity.toLowerCase()}">${definition.rarity}</span>
+      <span class="equipment-row-name"><strong>${getItemDisplayName(item)}</strong><small>Enhancement Lv. ${level}</small></span>
+      <span class="equipment-row-ascension"><small>Ascension</small><strong>${base && base.ascensionLevel !== item.ascensionLevel ? baseAscension + " → " : ""}${ascension}</strong></span>
+      <span class="equipment-row-arrow" aria-hidden="true">${selected ? "−" : "›"}</span>
+    </button>`;
+}
 
-      <div class="equipment-category-header">
-
-        <div>
-          <h3>
-            ${category.name}
-          </h3>
-
-          <span>
-            ${countText}
-          </span>
-        </div>
-
-
-        <div class="equipment-category-actions">
-
-          <button
-            type="button"
-            class="equipment-category-toggle"
-            data-equipment-category-toggle="${category.id}"
-            aria-expanded="${isCollapsed ? "false" : "true"}"
-            title="${isCollapsed ? "Expand category" : "Collapse category"}"
-          >
-            ${isCollapsed ? "▾" : "▴"}
-          </button>
-
-          <button
-            type="button"
-            class="equipment-add-button"
-            data-equipment-add-category="${category.id}"
-            ${
-              buildMode ===
-                "budget"
-                ? "disabled"
-                : ""
-            }
-            title="${
-              buildMode ===
-                "budget"
-                ? "Switch to Current Progress to change the inventory."
-                : `Add ${category.name}`
-            }"
-          >
-            + Add
-          </button>
-
-        </div>
-
+function renderCompactInventory() {
+  const groups = (equipmentData.categories || []).map(category => {
+    const visible = items.filter(item => getDefinition(item)?.category === category.id && matchesEquipmentFilter(item));
+    if (!visible.length && buildMode === "budget") return "";
+    if (!visible.length && selectedEquipmentFilter !== "all") return "";
+    const addOptions = (equipmentData.rarities || []).map(rarity => {
+      const definition = getEquipmentDefinitionByCategoryAndRarity(equipmentData, category.id, rarity);
+      return definition ? `<button type="button" class="equipment-add-option" data-equipment-add-id="${definition.id}"><span class="equipment-rarity equipment-rarity-${rarity.toLowerCase()}">${rarity}</span>${definition.name}</button>` : "";
+    }).join("");
+    return `<section class="equipment-list-group">
+      <div class="equipment-list-group-heading"><h3>${category.name} <small>${visible.length}</small></h3>
+      ${buildMode === "unlimited" ? `<button type="button" class="equipment-add-button" data-equipment-add-category="${category.id}" aria-expanded="${activeAddCategory === category.id}">+ Add</button>` : ""}
       </div>
-
-
-      <div class="equipment-category-content">
-
-        ${
-          addOpen &&
-          buildMode ===
-            "unlimited"
-            ? `
-              <div class="equipment-add-menu">
-                ${addOptions}
-              </div>
-            `
-            : ""
-        }
-
-
-        <div class="equipment-category-items">
-
-          ${
-            visibleItems.length > 0
-              ? visibleItems
-                  .map(
-                    renderItemCard
-                  )
-                  .join("")
-              : `
-                <div class="equipment-empty-state">
-                  ${
-                    selectedEquipmentFilter ===
-                      "all"
-                      ? `No ${category.name} added yet.`
-                      : "No matching equipment in this category."
-                  }
-                </div>
-              `
-          }
-
-        </div>
-
-      </div>
-
-    </section>
-  `;
+      ${activeAddCategory === category.id && buildMode === "unlimited" ? `<div class="equipment-add-menu">${addOptions}</div>` : ""}
+      <div class="equipment-list-rows">${visible.map(renderInventoryRow).join("") || '<p class="equipment-list-empty">No equipment added yet.</p>'}</div>
+    </section>`;
+  }).join("");
+  const selected = getItem(selectedItemId);
+  return `<div class="equipment-workspace">
+    <div class="equipment-list-pane">${groups || '<p class="equipment-list-empty">No matching equipment.</p>'}</div>
+    <div id="equipment-selected-editor" class="equipment-editor-pane" ${selected ? "" : "hidden"}>
+      ${selected ? renderItemCard(selected) : ""}
+    </div>
+  </div>`;
 }
 
 // ========================================
@@ -2424,7 +2301,7 @@ function render() {
       </div>
 
 
-      ${renderInventorySummary()}
+
 
 
       <div class="equipment-toolbar">
@@ -2456,42 +2333,8 @@ function render() {
         </div>
 
 
-        <div class="equipment-collapse-actions">
-
-          <button
-            type="button"
-            data-equipment-expand-all
-          >
-            Expand All
-          </button>
-
-          <button
-            type="button"
-            data-equipment-collapse-all
-          >
-            Collapse All
-          </button>
-
-        </div>
-
       </div>
-
-
-      <div class="equipment-category-grid">
-
-        ${
-          (
-            equipmentData
-              .categories ||
-            []
-          )
-            .map(
-              renderCategory
-            )
-            .join("")
-        }
-
-      </div>
+      ${renderCompactInventory()}
 
     </section>
 
@@ -2623,10 +2466,9 @@ function addListeners() {
               return;
             }
 
-            selectedEquipmentFilter =
-              button.dataset
-                .equipmentFilter;
-
+            selectedEquipmentFilter = button.dataset.equipmentFilter;
+            const selected = getItem(selectedItemId);
+            if (selected && !matchesEquipmentFilter(selected)) selectedItemId = null;
             render();
 
           }
@@ -2636,143 +2478,27 @@ function addListeners() {
     );
 
 
-  document
-    .querySelectorAll(
-      "[data-equipment-toggle]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const instanceId =
-              button.dataset
-                .equipmentToggle;
-
-            if (
-              collapsedItemIds.has(
-                instanceId
-              )
-            ) {
-              collapsedItemIds.delete(
-                instanceId
-              );
-            }
-            else {
-              collapsedItemIds.add(
-                instanceId
-              );
-            }
-
-            render();
-
-          }
-        );
-
+  document.querySelectorAll("[data-equipment-select]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.equipmentSelect;
+      selectedItemId = selectedItemId === id ? null : id;
+      render();
+      if (selectedItemId) {
+        const editor = document.getElementById("equipment-selected-editor");
+        if (window.matchMedia("(max-width: 900px)").matches) editor?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
-    );
-
-
-  document
-    .querySelectorAll(
-      "[data-equipment-category-toggle]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const categoryId =
-              button.dataset
-                .equipmentCategoryToggle;
-
-            if (
-              collapsedCategoryIds.has(
-                categoryId
-              )
-            ) {
-              collapsedCategoryIds.delete(
-                categoryId
-              );
-            }
-            else {
-              collapsedCategoryIds.add(
-                categoryId
-              );
-            }
-
-            activeAddCategory =
-              null;
-
-            render();
-
-          }
-        );
-
-      }
-    );
-
-
-  const expandAllButton =
-    document.querySelector(
-      "[data-equipment-expand-all]"
-    );
-
-  if (expandAllButton) {
-    expandAllButton.addEventListener(
-      "click",
-      () => {
-        collapsedItemIds.clear();
-        collapsedCategoryIds.clear();
-        render();
-      }
-    );
-  }
-
-
-  const collapseAllButton =
-    document.querySelector(
-      "[data-equipment-collapse-all]"
-    );
-
-  if (collapseAllButton) {
-    collapseAllButton.addEventListener(
-      "click",
-      () => {
-
-        collapsedItemIds =
-          new Set(
-            items.map(
-              item =>
-                item.instanceId
-            )
-          );
-
-        collapsedCategoryIds =
-          new Set(
-            (
-              equipmentData
-                ?.categories ||
-              []
-            ).map(
-              category =>
-                category.id
-            )
-          );
-
-        activeAddCategory =
-          null;
-
-        render();
-
-      }
-    );
-  }
-
+    });
+  });
+  document.querySelectorAll("[data-equipment-toggle]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = selectedItemId;
+      selectedItemId = null;
+      render();
+      document.querySelectorAll("[data-equipment-select]").forEach(row => {
+        if (row.dataset.equipmentSelect === id) row.focus({ preventScroll: true });
+      });
+    });
+  });
 
   document
     .querySelectorAll(
