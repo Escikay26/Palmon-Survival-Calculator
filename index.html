@@ -325,14 +325,32 @@
           Locked
         </button>
 
+        <button class="filter-button" data-filter="changed" id="achievement-changed-filter" hidden>Changed</button>
+
       </div>
         
+        <p id="achievement-dependency-notice" class="achievement-dependency-notice" role="status" hidden></p>
         <div
           id="achievements"
           class="achievement-list"
         ></div>
+        <p id="achievement-empty-list" class="achievement-empty-list" hidden>No achievements match this filter.</p>
 
       </section>
+
+    <aside id="achievement-token-overlay" class="achievement-token-overlay" aria-label="UR Token plan balance" hidden>
+        <div class="achievement-token-overlay-inner">
+          <div class="achievement-token-balance" role="status" aria-atomic="true">
+            <span id="achievement-overlay-label">UR Tokens available</span>
+            <strong id="achievement-overlay-value">0</strong>
+          </div>
+          <div class="achievement-token-cost">
+            <span id="achievement-overlay-cost-label">Net plan cost</span>
+            <strong id="achievement-overlay-cost">0</strong>
+          </div>
+          <button type="button" class="reset-button" id="achievement-overlay-reset">Reset Plan</button>
+        </div>
+      </aside>
 
     </section>
 
