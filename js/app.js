@@ -329,7 +329,21 @@ function initTheme() {
   });
   media.addEventListener?.("change",event=>{if(!preference)apply(event.matches?"dark":"light");});
 }
+function initGuides() {
+  const dialog=document.getElementById("shared-guide");
+  if(!dialog)return;
+  document.querySelectorAll("[data-guide]").forEach(button=>button.addEventListener("click",()=>{
+    const template=document.getElementById("guide-"+button.dataset.guide);
+    if(!template)return;
+    document.getElementById("shared-guide-content").replaceChildren(template.content.cloneNode(true));
+    dialog.showModal();
+  }));
+  dialog.querySelector("[data-guide-close]").addEventListener("click",()=>dialog.close());
+  dialog.addEventListener("click",event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
+}
 async function startApp() {
+  initGuides();
+  window.addEventListener("palmon-navigate",event=>showPage(event.detail.page));
   initTheme();
   addBackupListeners();
 
