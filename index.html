@@ -95,7 +95,7 @@
       <div class="page-header">
         <h2>Overview</h2>
         <p>Plan your progression and make the most of your resources.</p>
-      </div>
+      <button type="button" class="help-button" data-guide="overview">How to use?</button></div>
       <section class="hub-resources" aria-labelledby="hub-resources-title">
         <h3 id="hub-resources-title">Resources invested</h3>
         <p>Based on your saved current progress, excluding planned upgrades.</p>
@@ -427,6 +427,7 @@
 
 
         <div class="page-header-actions">
+<button type="button" class="help-button" data-guide="boss-palmon">How to use?</button>
 
           <button
             id="boss-palmon-reset-button"
@@ -471,6 +472,7 @@
 
 
     <div class="page-header-actions">
+<button type="button" class="help-button" data-guide="research">How to use?</button>
 
       <button
         id="research-reset-all-button"
@@ -492,7 +494,7 @@
 </section>
 
 
-  <section id="page-optimizer" class="app-page"><div class="page-header"><h2>Upgrade Optimizer</h2><p>Compare affordable upgrades based on your chosen stat priorities.</p></div><div id="optimizer-root"></div></section>
+  <section id="page-optimizer" class="app-page"><div class="page-header"><h2>Upgrade Optimizer</h2><p>Compare affordable upgrades based on your chosen stat priorities.</p><button type="button" class="help-button" data-guide="optimizer">How to use?</button></div><div id="optimizer-root"></div></section>
   </main>
 
   <footer class="site-footer">
@@ -698,7 +700,7 @@
             </h3>
 
             <p>
-              Upgrade or downgrade achievements as you like. You can exceed your owned tokens; the summary shows how many are needed. Downgrades return tokens to your plan. Use <strong>Reset Plan</strong> to restore your current progress.
+              Green levels are affordable; red levels need additional tokens, including prerequisites. Enable <strong>Allow over-budget planning</strong> to select red levels. Downgrades release tokens. Reset Plan restores actual progress. Mark as Completed applies an affordable plan only after you finish in game.
             </p>
 
           </div>
@@ -863,7 +865,7 @@
             </h3>
 
             <p>
-              Open <strong>Upgrade Plan</strong> to plan upgrades without changing your actual inventory. Targets may exceed your available resources.
+              Open <strong>Upgrade Plan</strong> to plan upgrades without changing your actual inventory. Green stars are affordable; red targets are blocked until you enable <strong>Allow over-budget planning</strong>. Enhancement is limited to the affordable maximum by default.
             </p>
 
           </div>
@@ -884,8 +886,7 @@
             </h3>
 
             <p>
-              Only changed Equipment shows a
-              Current → Planned comparison.
+              The selected item shows Current → Planned main stats and extra effects.
               The Changed filter lets you focus
               on planned upgrades, and Reset Plan
               restores your current progress.
@@ -924,10 +925,7 @@
           </strong>
 
           <p>
-            Each Ascension level adds 10% to the
-            three normal Equipment stats.
-            Ascension extra effects are applied
-            separately.
+            Each Ascension level adds 10% to main stats. Red star effects replace corresponding gold effects. Mark as Completed deducts pearls; enter actual remaining Temperit if Enhancement changed.
           </p>
 
         </div>
@@ -939,6 +937,11 @@
   </div>
 
 
+<dialog id="shared-guide" class="shared-guide"><div class="help-modal-header"><h2 id="shared-guide-title">How to use?</h2><button type="button" class="help-modal-close" data-guide-close aria-label="Close help">×</button></div><div id="shared-guide-content"></div></dialog>
+<template id="guide-overview"><h3>Overview</h3><div class="help-step"><span class="help-step-number">1</span><p>Enter your actual progress in each calculator. Overview shows invested resources, not your remaining inventory or planned costs.</p></div><div class="help-step"><span class="help-step-number">2</span><p>Open a tool to create an Upgrade Plan. Plans do not change actual progress until you confirm completion.</p></div><div class="help-step"><span class="help-step-number">3</span><p>Export a JSON backup before changing devices or resetting. Import replaces all saved calculator progress. Data is stored locally in this browser.</p></div></template>
+<template id="guide-boss-palmon"><h3>Boss Palmon</h3><div class="help-step"><span class="help-step-number">1</span><p>Select a Boss Palmon and enter its real level, Ascension and unlocked skill levels in Current Progress.</p></div><div class="help-step"><span class="help-step-number">2</span><p>Switch to Upgrade Plan to compare additional bonuses, Titan Seal and Bloomstone costs. Skills unlock with stars; random in-game skill selection is not simulated.</p></div><div class="help-step"><span class="help-step-number">3</span><p>Reset Plan discards targets. Mark as Completed only after performing upgrades in game. Resource balances are not tracked here.</p></div></template>
+<template id="guide-research"><h3>Research</h3><div class="help-step"><span class="help-step-number">1</span><p>Select a research tree and enter completed node levels in Current Progress. Tech prerequisites are enforced; building requirements are informational.</p></div><div class="help-step"><span class="help-step-number">2</span><p>Use Upgrade Plan for future levels. Max Tree and Reset Tree affect the selected view. Expand the stats panel when you need the full bonus overview.</p></div><div class="help-step"><span class="help-step-number">3</span><p>Plan costs and research time are base totals before discounts or speed bonuses. Reset Plan restores actual progress; Mark as Completed confirms all planned research.</p></div></template>
+<template id="guide-optimizer"><h3>Upgrade Optimizer</h3><div class="help-step"><span class="help-step-number">1</span><p>First enter your real inventory, unlocked achievements and resources in the relevant calculator. Select Achievements or Equipment and adjust the budget if needed.</p></div><div class="help-step"><span class="help-step-number">2</span><p>Choose stat priorities. For Achievements enter 1–7 Palmon by element; optionally allow redistribution of invested tokens. Locked achievements are excluded.</p></div><div class="help-step"><span class="help-step-number">3</span><p>Find upgrade combination compares targets within the budget. The score is a weighted estimate, not damage. Equipment search may be approximate for large inventories.</p></div><div class="help-step"><span class="help-step-number">4</span><p>Apply to Upgrade Plan replaces the existing plan after confirmation. It checks actual resources again and does not change actual progress or spend anything. Complete the upgrades in game first.</p></div></template>
   <script
   type="module"
   src="./js/app.js"
