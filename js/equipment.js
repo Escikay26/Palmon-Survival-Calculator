@@ -1532,7 +1532,7 @@ function renderAscensionStars(item, minimum) {
     const delta=equipmentTargetCost(item,"ascensionLevel",level);
     const remaining=getAvailableBudget().opusPearls;
     const status=buildMode==="budget"&&level>=minimum&&delta>0?(delta<=remaining?" affordable-target":" over-budget-target"):"";
-    const tip=buildMode==="budget"? (delta<0?"Release "+formatNumber(-delta):"Cost "+formatNumber(delta))+" Pearls · "+formatNumber(Math.abs(remaining-delta))+(remaining-delta<0?" needed":" remaining"):label;
+    const tip=buildMode==="budget"? (delta<0?"Release "+formatNumber(-delta):"Cost "+formatNumber(delta))+" Pearls · "+formatNumber(Math.abs(remaining-delta))+(remaining-delta<0?" needed":" remaining"):label+(level?" · "+formatNumber(step)+" Pearls for this step":"");
     return `<button type="button" class="equipment-star ${tier}${status} ${level <= item.ascensionLevel && level > 0 ? "reached" : ""} ${active ? "selected" : ""}"
       data-equipment-ascension-target="${level}" data-equipment-instance-id="${item.instanceId}"
       aria-pressed="${active}" aria-label="${label} · ${tip}" title="${tip}"
@@ -1557,7 +1557,7 @@ function renderItemCard(item) {
   const minimumEnhancement = base?.enhancementLevel || 0;
   const maxEnhancement=affordableEnhancementMax(item);
   const xpRemaining=getAvailableBudget().enhancementXp;
-  const xpStatus=next=>next===null?"":next<=xpRemaining?"Affordable":formatNumber(next-xpRemaining)+" more XP needed";
+  const xpStatus=next=>next===null?"MAX":next<=xpRemaining?"Affordable":formatNumber(next-xpRemaining)+" more XP needed";
   const stats = getEquipmentStats({ equipmentData, equipmentId: definition.id, level: item.enhancementLevel, ascension: item.ascensionLevel });
   const nextEnhancementCost = item.enhancementLevel >= EQUIPMENT_MAX_LEVEL ? null : getEquipmentEnhancementStepCost(equipmentData, item.enhancementLevel);
   const nextAscensionCost = item.ascensionLevel >= EQUIPMENT_MAX_ASCENSION ? null : getEquipmentAscensionStepCost(equipmentData, item.ascensionLevel + 1);
@@ -1774,6 +1774,22 @@ function renderCompactInventory() {
 // ========================================
 // RENDER
 // ========================================
+
+// Optimizer applies only a fresh, complete UR target inventory, never actual progress.
+export function applyEquipmentOptimizerPlan(targets) {
+  if(!equipmentData||!Array.isArray(targets)||targets.length!==currentItems.length)return false;
+  const byId=new Map(targets.map(t=>[t.instanceId,t]));
+  if(byId.size!==currentItems.length)return false;
+  const next=currentItems.map(base=>{
+    const t=byId.get(base.instanceId);
+    if(!t||t.equipmentId!==base.equipmentId||!Number.isInteger(t.enhancementLevel)||!Number.isInteger(t.ascensionLevel)||t.enhancementLevel<base.enhancementLevel||t.enhancementLevel>100||t.ascensionLevel<base.ascensionLevel||t.ascensionLevel>10)return null;
+    return {...base,enhancementLevel:t.enhancementLevel,ascensionLevel:t.ascensionLevel};
+  });
+  if(next.some(t=>!t))return false;
+  const cost=next.reduce((sum,t,i)=>{const a=getItemCost(t),b=getItemCost(currentItems[i]);sum.enhancementXp+=a.enhancementXp-b.enhancementXp;sum.opusPearls+=a.opusPearls-b.opusPearls;return sum;},{enhancementXp:0,opusPearls:0});
+  if(cost.enhancementXp>getOwnedEnhancementXp()||cost.opusPearls>ownedOpusPearls)return false;
+  plannedItems=copyInventory(next);items=copyInventory(next);buildMode="budget";allowEquipmentOverBudget=false;selectedEquipmentFilter="all";equipmentPickerOpen=false;completionOpen=false;budgetWarning="";saveState();render();return true;
+}
 
 function render() {
   const root =
@@ -2608,7 +2624,7 @@ function addListeners() {
             setEnhancementLevel(
               button.dataset
                 .equipmentLevelMax,
-              EQUIPMENT_MAX_LEVEL
+              affordableEnhancementMax(getItem(button.dataset.equipmentLevelMax))
             );
 
           }
