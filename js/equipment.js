@@ -56,6 +56,7 @@ let budgetBaseItems = {};
 let nextInstanceId = 1;
 
 let equipmentPickerOpen = false;
+let allowEquipmentOverBudget = false;
 let selectedItemId = null;
 const openEnhancementIds = new Set();
 
@@ -1099,11 +1100,31 @@ function getPlanCostDelta() {
 // LEVEL CHANGES
 // ========================================
 
+export function canSpendEquipmentResource(delta, remaining, allow = false) {
+  return allow || delta <= 0 || delta <= remaining;
+}
+function equipmentTargetCost(item, field, target) {
+  const cost = field === "ascensionLevel" ? getEquipmentAscensionCostForLevel : getEquipmentEnhancementCostForLevel;
+  return cost(equipmentData,target)-cost(equipmentData,item[field]);
+}
+function equipmentTargetAllowed(item,field,target) {
+  const remaining=getAvailableBudget()[field==="ascensionLevel"?"opusPearls":"enhancementXp"];
+  return buildMode!=="budget"||canSpendEquipmentResource(equipmentTargetCost(item,field,target),remaining,allowEquipmentOverBudget);
+}
+function affordableEnhancementMax(item) {
+  if(buildMode!=="budget"||allowEquipmentOverBudget)return EQUIPMENT_MAX_LEVEL;
+  let max=item.enhancementLevel;
+  while(max<EQUIPMENT_MAX_LEVEL&&equipmentTargetAllowed(item,"enhancementLevel",max+1))max++;
+  return max;
+}
+
 function setEnhancementLevel(instanceId, requestedLevel) {
   const item = getItem(instanceId);
   if (!item) return;
   const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.enhancementLevel || 0 : 0;
-  item.enhancementLevel = Math.max(minimum, normalizeEquipmentLevel(requestedLevel));
+  const target = Math.max(minimum, normalizeEquipmentLevel(requestedLevel));
+  if (!equipmentTargetAllowed(item,"enhancementLevel",target)) { render(); return; }
+  item.enhancementLevel = target;
   saveState();
   render();
 }
@@ -1112,7 +1133,9 @@ function setAscensionLevel(instanceId, requestedAscension) {
   const item = getItem(instanceId);
   if (!item) return;
   const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.ascensionLevel || 0 : 0;
-  item.ascensionLevel = Math.max(minimum, normalizeEquipmentAscension(requestedAscension));
+  const target = Math.max(minimum, normalizeEquipmentAscension(requestedAscension));
+  if (!equipmentTargetAllowed(item,"ascensionLevel",target)) { render(); return; }
+  item.ascensionLevel = target;
   saveState();
   render();
 }
@@ -1124,6 +1147,7 @@ function setAscensionLevel(instanceId, requestedAscension) {
 function setBuildMode(newMode) {
   if (!["budget", "unlimited"].includes(newMode) || newMode === buildMode) return;
   buildMode = newMode;
+  allowEquipmentOverBudget = false;
   items = copyInventory(newMode === "budget" ? plannedItems : currentItems);
   if (!getItem(selectedItemId)) selectedItemId = null;
   refreshEquipmentBaseline();
@@ -1139,6 +1163,7 @@ function resetPlan(
   instanceId = null
 ) {
   completionOpen = false;
+  allowEquipmentOverBudget = false;
   if (
     buildMode !==
     "budget"
@@ -1504,10 +1529,14 @@ function renderAscensionStars(item, minimum) {
     const label = getEquipmentAscensionLabel(equipmentData, level);
     const tier = level > 5 ? "red" : level > 0 ? "gold" : "zero";
     const step = level ? getEquipmentAscensionStepCost(equipmentData, level) : 0;
-    return `<button type="button" class="equipment-star ${tier} ${level <= item.ascensionLevel && level > 0 ? "reached" : ""} ${active ? "selected" : ""}"
+    const delta=equipmentTargetCost(item,"ascensionLevel",level);
+    const remaining=getAvailableBudget().opusPearls;
+    const status=buildMode==="budget"&&level>=minimum&&delta>0?(delta<=remaining?" affordable-target":" over-budget-target"):"";
+    const tip=buildMode==="budget"? (delta<0?"Release "+formatNumber(-delta):"Cost "+formatNumber(delta))+" Pearls · "+formatNumber(Math.abs(remaining-delta))+(remaining-delta<0?" needed":" remaining"):label;
+    return `<button type="button" class="equipment-star ${tier}${status} ${level <= item.ascensionLevel && level > 0 ? "reached" : ""} ${active ? "selected" : ""}"
       data-equipment-ascension-target="${level}" data-equipment-instance-id="${item.instanceId}"
-      aria-pressed="${active}" aria-label="${label}" title="${label}${level ? " · " + formatNumber(step) + " Opus Pearls for this step" : ""}"
-      ${level < minimum ? "disabled" : ""}>
+      aria-pressed="${active}" aria-label="${label} · ${tip}" title="${tip}"
+      ${level < minimum || !equipmentTargetAllowed(item,"ascensionLevel",level) ? "disabled" : ""}>
       <span aria-hidden="true">${level ? "★" : "0"}</span><small>${level ? (level > 5 ? level - 5 : level) : "No stars"}</small>
     </button>`;
   };
@@ -1526,6 +1555,9 @@ function renderItemCard(item) {
   const base = planning ? getBudgetBaseItem(item.instanceId) : null;
   const minimumAscension = base?.ascensionLevel || 0;
   const minimumEnhancement = base?.enhancementLevel || 0;
+  const maxEnhancement=affordableEnhancementMax(item);
+  const xpRemaining=getAvailableBudget().enhancementXp;
+  const xpStatus=next=>next===null?"":next<=xpRemaining?"Affordable":formatNumber(next-xpRemaining)+" more XP needed";
   const stats = getEquipmentStats({ equipmentData, equipmentId: definition.id, level: item.enhancementLevel, ascension: item.ascensionLevel });
   const nextEnhancementCost = item.enhancementLevel >= EQUIPMENT_MAX_LEVEL ? null : getEquipmentEnhancementStepCost(equipmentData, item.enhancementLevel);
   const nextAscensionCost = item.ascensionLevel >= EQUIPMENT_MAX_ASCENSION ? null : getEquipmentAscensionStepCost(equipmentData, item.ascensionLevel + 1);
@@ -1594,6 +1626,7 @@ function renderItemCard(item) {
         </div>
 
 
+        ${planning?`<p class="equipment-budget-status ${nextEnhancementCost!==null&&nextEnhancementCost>xpRemaining?"is-over-budget":"is-affordable"}">${xpStatus(nextEnhancementCost)} · ${allowEquipmentOverBudget?"Over-budget enabled":"Affordable max Lv. "+maxEnhancement}</p>`:""}
         <div class="equipment-level-controls">
 
           <button
@@ -1618,7 +1651,7 @@ function renderItemCard(item) {
             class="equipment-level-input"
             type="number"
             min="${minimumEnhancement}"
-            max="100"
+            max="${maxEnhancement}"
             step="1"
             value="${item.enhancementLevel}"
             data-equipment-level-input="${item.instanceId}"
@@ -1629,7 +1662,7 @@ function renderItemCard(item) {
             type="button"
             data-equipment-level-step="1"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel >= 100 ? "disabled" : ""}
+            ${item.enhancementLevel >= 100 || !equipmentTargetAllowed(item,"enhancementLevel",item.enhancementLevel+1) ? "disabled" : ""}
           >
             +1
           </button>
@@ -1638,7 +1671,7 @@ function renderItemCard(item) {
             type="button"
             data-equipment-level-step="10"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel >= 100 ? "disabled" : ""}
+            ${item.enhancementLevel >= 100 || !equipmentTargetAllowed(item,"enhancementLevel",Math.min(100,item.enhancementLevel+10)) ? "disabled" : ""}
           >
             +10
           </button>
@@ -1647,9 +1680,9 @@ function renderItemCard(item) {
             type="button"
             class="equipment-level-max-button"
             data-equipment-level-max="${item.instanceId}"
-            ${item.enhancementLevel >= 100 ? "disabled" : ""}
+            ${item.enhancementLevel >= maxEnhancement ? "disabled" : ""}
           >
-            MAX
+            ${planning && !allowEquipmentOverBudget ? "Affordable MAX" : "MAX"}
           </button>
 
         </div>
@@ -1659,7 +1692,7 @@ function renderItemCard(item) {
           class="equipment-level-range"
           type="range"
           min="${minimumEnhancement}"
-          max="100"
+          max="${maxEnhancement}"
           step="1"
           value="${item.enhancementLevel}"
           data-equipment-level-range="${item.instanceId}"
@@ -1983,13 +2016,14 @@ function render() {
       </div>
 
 
+      ${buildMode==="budget"?`<div class="achievement-budget-controls equipment-budget-protection"><label><input type="checkbox" id="equipment-allow-over-budget" ${allowEquipmentOverBudget?"checked":""}> Allow over-budget planning</label><p>${allowEquipmentOverBudget?"Over-budget planning enabled.":"Budget protection on. Red stars are blocked; planned upgrades can always be reduced."}</p></div>`:""}
       <div class="equipment-budget-note">
 
         <span>
           ${
             buildMode ===
               "budget"
-              ? "Your current inventory stays unchanged. Targets may exceed your available resources. Planned upgrades can be reduced back to current progress."
+              ? "Your current inventory stays unchanged. Enable over-budget planning to exceed either resource budget. Planned upgrades can be reduced back to current progress."
               : "Configure the equipment you currently own here. Temperit is converted into Enhancement XP."
           }
         </span>
@@ -2196,6 +2230,7 @@ function addHelpListeners() {
 // ========================================
 
 function addListeners() {
+  document.getElementById("equipment-allow-over-budget")?.addEventListener("change",event=>{allowEquipmentOverBudget=event.target.checked;render();});
   document.querySelector("[data-equipment-complete-open]")?.addEventListener("click", () => { completionOpen = true; render(); document.querySelector(".equipment-completion-panel")?.scrollIntoView({block:"center"}); });
   document.querySelector("[data-equipment-complete-cancel]")?.addEventListener("click", () => { completionOpen = false; render(); });
   document.querySelector("[data-equipment-complete-confirm]")?.addEventListener("click", completeEquipmentPlan);
