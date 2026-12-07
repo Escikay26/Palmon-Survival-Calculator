@@ -283,6 +283,11 @@
           <h2>Achievements</h2>
         </div>
 
+        <div id="achievement-budget-controls" class="achievement-budget-controls" hidden>
+          <label class="achievement-budget-toggle"><input type="checkbox" id="achievement-allow-over-budget"> Allow over-budget planning</label>
+          <p id="achievement-budget-note" role="status"></p>
+          <div class="achievement-budget-legend"><span class="is-affordable">● Affordable</span><span class="is-over-budget">● Over budget</span><span class="is-refund">↶ Refund</span></div>
+        </div>
         <div class="achievement-filters">
 
         <button
@@ -314,6 +319,8 @@
         </button>
 
         <button class="filter-button" data-filter="changed" id="achievement-changed-filter" hidden>Changed</button>
+        <button type="button" class="filter-button" data-filter="affordable" id="achievement-affordable-filter" hidden>Affordable</button>
+        <button type="button" class="filter-button" data-filter="over-budget" id="achievement-over-budget-filter" hidden>Over Budget</button>
 
       </div>
         
