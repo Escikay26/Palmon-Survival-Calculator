@@ -283,7 +283,12 @@ function saveState() {
       else researchPlanned[key]=Math.max(selectedLevels[key]||0,researchPlanned[key]||0);
     }
     researchCurrent={...selectedLevels};
-  }else researchPlanned={...selectedLevels};
+    selectedLevels={...researchPlanned};normalizeAllLevels();researchPlanned={...selectedLevels};
+    selectedLevels={...researchCurrent};
+  }else{
+    for(const [key,value] of Object.entries(researchCurrent))selectedLevels[key]=Math.max(value,selectedLevels[key]||0);
+    normalizeAllLevels();researchPlanned={...selectedLevels};
+  }
   saveResearchState({selectedTreeKey,levels:researchCurrent,current:researchCurrent,planned:researchPlanned});
 }
 
@@ -3239,7 +3244,7 @@ function renderResearchStats() {
 
 function renderResearchPlanning(tree) {
   const planning=researchView==="plan";
-  const costs={}, effects=new Map();let seconds=0,power=0,changed=0;
+  const costs={};let seconds=0,power=0,changed=0;
   if(planning)for(const t of researchTrees)for(const node of t.nodes){
     const from=Number(researchCurrent[node.key])||0,to=Number(selectedLevels[node.key])||0;
     if(to<=from)continue;changed++;
