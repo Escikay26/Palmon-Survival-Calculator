@@ -20,6 +20,7 @@ let selectedFilter =
 
 // Unlimited ist der Standard.
 let buildMode = "current";
+let allowOverBudget = false;
 let plannerState;
 let lastCurrentSnapshot;
 
@@ -193,6 +194,7 @@ function saveState() {
 function showProgress(view) {
   dependencyNotice = "";
   buildMode = view;
+  allowOverBudget = false;
   const current = plannerState.current;
   budgetBaseLevels = { ...current.levels };
   budgetBaseUnlocked = { ...current.unlocked };
@@ -300,10 +302,24 @@ function updatePrerequisiteStates() {
 
 let dependencyNotice = "";
 
+// Evaluate the entire transition, including automatically adjusted prerequisites.
+export function evaluateAchievementTarget(definitions, progress, name, level, balance) {
+  const target = planAchievementLevel(definitions, progress, name, level);
+  if (!target) return null;
+  const cost = getAchievementProgressCost(definitions, target) - getAchievementProgressCost(definitions, progress);
+  return { target, cost, remaining: balance - cost, affordable: balance - cost >= 0 };
+}
+
+export function canApplyAchievementTarget(transition, allowOverBudget = false) {
+  // A refund remains possible even when an existing plan is already over budget.
+  return Boolean(transition && (allowOverBudget || transition.affordable || transition.cost <= 0));
+}
+
 function applyAchievementLevel(name, level) {
   const before = createAchievementBudgetSnapshot();
-  const next = planAchievementLevel(achievements, before, name, level);
-  if (!next) return;
+  const transition = evaluateAchievementTarget(achievements, before, name, level, getAvailableTokens());
+  if (!canApplyAchievementTarget(transition, buildMode !== "plan" || allowOverBudget)) return;
+  const next = transition.target;
   const changes = achievements.filter(item => item.name !== name &&
     (Number(before.levels[item.name] || 0) !== Number(next.levels[item.name] || 0) ||
      Boolean(before.unlocked[item.name]) !== Boolean(next.unlocked[item.name])));
@@ -587,6 +603,7 @@ function completeAchievementPlan() {
 
 function resetAchievementPlan() {
   dependencyNotice = "";
+  allowOverBudget = false;
 
   if (
     buildMode !==
@@ -1285,13 +1302,13 @@ function signedStat(value, unit) {
     (unit === "percent" ? "%" : "");
 }
 
-function renderStatGroup(title, stats, baseline = null) {
+function renderStatGroup(title, stats, baseline = null, scope = "general") {
   if (baseline) {
     const rows = compareAchievementStats(baseline, stats)
       .filter(row => !changedStatsOnly || row.delta !== 0);
     if (!rows.length) return "";
     return `
-      <section class="achievement-stat-comparison-group">
+      <section class="achievement-stat-comparison-group stat-scope-${scope}">
         <h3>${title}</h3>
         <div class="achievement-stat-table-wrap">
           <table class="achievement-stat-table">
@@ -1310,7 +1327,7 @@ function renderStatGroup(title, stats, baseline = null) {
   const entries = Object.entries(stats).filter(([, value]) => value.flat || value.percent);
   if (!entries.length) return "";
   return `
-    <div class="achievement-stat-group">
+    <div class="achievement-stat-group stat-scope-${scope}">
       <h3>${title}</h3>
       <div class="stats-grid">${entries.map(([key, stat]) => `
         <div class="stat-card">
@@ -1329,9 +1346,9 @@ function renderStats() {
   const planning = buildMode === "plan";
   const stats = calculateAchievementStats();
   const baseline = planning ? calculateAchievementStats(plannerState.current) : null;
-  const groups = [["General · All Palmon", stats.general, baseline?.general],
+  const groups = [["General · All Palmon", stats.general, baseline?.general, "general"],
     ...["Water","Fire","Earth","Electric"].map(element =>
-      [element + " Palmon", stats.elements[element], baseline?.elements[element]])];
+      [element + " Palmon", stats.elements[element], baseline?.elements[element], element.toLowerCase()])];
   const html = groups.map(args => renderStatGroup(...args)).join("");
   container.innerHTML = (planning ? `
     <div class="achievement-stat-comparison-controls">
@@ -1359,7 +1376,9 @@ function renderSummary() {
     planning ? (displayedCost < 0 ? "Net refund" : "Net plan cost") : "Tokens invested";
   const available = document.getElementById("available-tokens");
   available.textContent = `${formatNumber(Math.abs(balance))} UR Tokens`;
-  available.style.color = balance < 0 ? "#ef7777" : "";
+  available.style.color = "";
+  available.classList.toggle("budget-negative", planning && balance < 0);
+  available.classList.toggle("budget-positive", planning && balance >= 0);
   document.getElementById("achievement-balance-label").textContent =
     balance < 0 ? "Needed" : "Available";
   document.getElementById("owned-tokens").value = ownedTokens;
@@ -1376,7 +1395,13 @@ function renderSummary() {
   document.getElementById("achievement-overlay-cost").textContent = formatNumber(Math.abs(netCost));
   document.getElementById("achievement-overlay-reset").disabled = !hasAchievementPlanChanges();
   document.getElementById("achievement-changed-filter").hidden = !planning;
-  if (!planning && selectedFilter === "changed") {
+  document.getElementById("achievement-budget-controls").hidden = !planning;
+  document.getElementById("achievement-allow-over-budget").checked = allowOverBudget;
+  document.getElementById("achievement-budget-note").textContent = allowOverBudget
+    ? "Over-budget planning enabled. Red levels require extra tokens."
+    : "Budget protection on. Red levels are visible but disabled. Refunds remain available.";
+  for (const id of ["achievement-affordable-filter","achievement-over-budget-filter"]) document.getElementById(id).hidden = !planning;
+  if (!planning && ["changed","affordable","over-budget"].includes(selectedFilter)) {
     selectedFilter = "all";
     document.querySelectorAll("#page-achievements .filter-button").forEach(button =>
       button.classList.toggle("active", button.dataset.filter === selectedFilter));
@@ -1417,10 +1442,10 @@ function renderAchievements() {
   }
 
 
-  container.innerHTML =
-    "";
-
-
+  container.innerHTML = "";
+  const planning = buildMode === "plan";
+  const progress = createAchievementBudgetSnapshot();
+  const balance = getAvailableTokens();
   achievements.forEach(
     achievement => {
 
@@ -1452,6 +1477,9 @@ function renderAchievements() {
       const canMarkAsUnlocked = !unlocked && prerequisiteMet;
 
       const trulyLocked = !unlocked;
+      const nextTransition = planning && unlocked && currentLevel < 6 ? evaluateAchievementTarget(achievements, progress, achievement.name, currentLevel + 1, balance) : null;
+      if (selectedFilter === "affordable" && (!nextTransition || !nextTransition.affordable)) return;
+      if (selectedFilter === "over-budget" && (!nextTransition || nextTransition.affordable)) return;
       if (selectedFilter === "changed" && !isAchievementChanged(achievement.name)) return;
 
 
@@ -1604,14 +1632,16 @@ function renderAchievements() {
         level++
       ) {
 
-        const disabled = !unlocked;
-        const buttonTitle = unlocked && level > 1 && !prerequisiteMet
-          ? "Automatically upgrades prerequisite achievements" : "";
+        const transition = planning && unlocked && level !== currentLevel ? evaluateAchievementTarget(achievements, progress, achievement.name, level, balance) : null;
+        const blocked = planning && unlocked && level !== currentLevel && !canApplyAchievementTarget(transition, allowOverBudget);
+        const disabled = !unlocked || blocked;
+        const status = !transition ? "" : transition.cost < 0 ? "refund" : transition.cost > 0 ? transition.affordable ? "affordable" : "over-budget" : "";
+        const buttonTitle = transition ? (transition.cost < 0 ? "Refund " + formatNumber(-transition.cost) : "Costs " + formatNumber(transition.cost)) + " UR Tokens · " + formatNumber(Math.abs(transition.remaining)) + (transition.remaining < 0 ? " needed" : " remaining") : unlocked && level > 1 && !prerequisiteMet ? "Automatically upgrades prerequisite achievements" : "";
         buttons += `
-          <button class="level-button ${unlocked && currentLevel === level ? "active" : ""}"
+          <button type="button" class="level-button ${status ? "level-"+status : ""} ${unlocked && currentLevel === level ? "active" : ""}"
             data-name="${achievement.name}" data-level="${level}" aria-pressed="${unlocked && currentLevel === level}"
             ${disabled ? "disabled" : ""}
-            ${buttonTitle ? `title="${buttonTitle}"` : ""}>
+            ${buttonTitle ? `title="${buttonTitle}" aria-label="Level ${level}: ${buttonTitle}"` : ""}>
             ${level}
           </button>
         `;
@@ -1627,6 +1657,7 @@ function renderAchievements() {
         );
 
 
+      const budgetStatus = nextTransition ? `<span class="achievement-affordability ${nextTransition.affordable ? "is-affordable" : "is-over-budget"}">${nextTransition.affordable ? "Affordable" : formatNumber(-nextTransition.remaining) + " more needed"}</span>` : "";
       let costLabelText =
         "Status";
 
@@ -1810,6 +1841,7 @@ function renderAchievements() {
           <span class="cost-value">
             ${costText}
           </span>
+          ${budgetStatus}
 
         </div>
 
@@ -1883,12 +1915,14 @@ function addUnlockListeners() {
 // =============================
 
 function addBuildModeListeners() {
+  document.getElementById("achievement-allow-over-budget").addEventListener("change", event => { allowOverBudget = event.target.checked; render(); });
   document.getElementById("achievements-complete-plan")?.addEventListener("click",completeAchievementPlan);
   document.getElementById("owned-tokens").addEventListener("input", event => {
     const value = Number(event.target.value);
     ownedTokens = Math.max(0, Number.isFinite(value) ? Math.floor(value) : 0);
     saveState();
     renderSummary();
+    renderAchievements();
   });
   document.getElementById("achievements-reset-plan-button")
     .addEventListener("click", resetAchievementPlan);
