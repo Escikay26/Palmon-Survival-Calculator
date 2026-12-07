@@ -14024,3 +14024,143 @@ html[data-theme="dark"] .equipment-star:disabled{opacity:.7}
 html[data-theme="dark"] .equipment-picker-option:hover{border-color:#d6b55e}
 html[data-theme="dark"] .equipment-budget-warning{color:#f5cb6b}
 html[data-theme="dark"] .research-plan-level{color:var(--primary-dark)}
+
+
+/* Achievement scope panels and budget protection (both color schemes). */
+#page-achievements {
+  --affordable-text: #17613e;
+  --affordable-bg: #eaf8f0;
+  --affordable-border: #8bc7a5;
+  --over-budget-text: #a4262e;
+  --over-budget-bg: #fff0f0;
+  --over-budget-border: #e2a0a4;
+  --refund-text: var(--text-soft);
+}
+html[data-theme="dark"] #page-achievements {
+  --affordable-text: #8ae5b1;
+  --affordable-bg: #19382e;
+  --affordable-border: #3b7758;
+  --over-budget-text: #ffabb4;
+  --over-budget-bg: #39232c;
+  --over-budget-border: #85515b;
+  --refund-text: #c1ccdc;
+}
+#page-achievements .achievement-stat-group,
+#page-achievements .achievement-stat-comparison-group {
+  --scope-accent: #8b98aa;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--scope-accent);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--surface-soft);
+}
+#page-achievements .stat-scope-water { --scope-accent: var(--water); }
+#page-achievements .stat-scope-fire { --scope-accent: var(--fire); }
+#page-achievements .stat-scope-earth { --scope-accent: var(--earth); }
+#page-achievements .stat-scope-electric { --scope-accent: var(--electric); }
+#page-achievements .achievement-stat-group h3,
+#page-achievements .achievement-stat-comparison-group h3 { color: var(--text-soft); }
+#page-achievements .achievement-stat-group .stat-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+html[data-theme="dark"] #page-achievements .achievement-stat-group,
+html[data-theme="dark"] #page-achievements .achievement-stat-comparison-group { background: #192436; }
+html[data-theme="dark"] #page-achievements .achievement-stat-group .stat-card,
+html[data-theme="dark"] #page-achievements .achievement-stat-table-wrap { background: #131e2e; }
+html[data-theme="dark"] #page-achievements .stat-scope-water { --scope-accent: #78adff; }
+html[data-theme="dark"] #page-achievements .stat-scope-fire { --scope-accent: #ff9a85; }
+html[data-theme="dark"] #page-achievements .stat-scope-earth { --scope-accent: #75d7a1; }
+html[data-theme="dark"] #page-achievements .stat-scope-electric { --scope-accent: #f5cb6b; }
+html[data-theme="dark"] #page-achievements .stat-scope-earth h3 { color: #a5e5bb; }
+html[data-theme="dark"] #page-achievements .stat-scope-water h3 { color: #a2c6ff; }
+html[data-theme="dark"] #page-achievements .stat-scope-fire h3 { color: #ffb1a1; }
+html[data-theme="dark"] #page-achievements .stat-scope-electric h3 { color: #f5d98b; }
+#page-achievements .achievement-budget-controls {
+  padding: 13px 15px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+#page-achievements .achievement-budget-controls[hidden],
+#page-achievements .filter-button[hidden] { display: none !important; }
+#page-achievements .achievement-budget-toggle {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+#page-achievements .achievement-budget-toggle input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  accent-color: var(--primary);
+}
+#page-achievements #achievement-budget-note {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#page-achievements .achievement-budget-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#page-achievements .is-affordable,
+#page-achievements .budget-positive { color: var(--affordable-text); }
+#page-achievements .is-over-budget,
+#page-achievements .budget-negative { color: var(--over-budget-text); }
+#page-achievements .is-refund { color: var(--refund-text); }
+#page-achievements .achievement-affordability {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+#page-achievements .level-button.level-affordable:not(.active) {
+  color: var(--affordable-text);
+  background: var(--affordable-bg);
+  border-color: var(--affordable-border);
+}
+#page-achievements .level-button.level-over-budget:not(.active) {
+  color: var(--over-budget-text);
+  background: var(--over-budget-bg);
+  border-color: var(--over-budget-border);
+  border-style: dashed;
+}
+#page-achievements .level-button.level-over-budget:disabled {
+  opacity: .8;
+  cursor: not-allowed;
+}
+#page-achievements .level-button.level-refund:not(.active) {
+  color: var(--refund-text);
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+}
+#page-achievements .level-button.active {
+  background: #275fbf;
+  border-color: #6094ee;
+  color: #fff;
+  box-shadow: none;
+}
+#page-achievements .level-button:focus-visible,
+#page-achievements .achievement-budget-toggle input:focus-visible {
+  outline: 2px solid var(--primary-dark);
+  outline-offset: 3px;
+}
+#page-achievements .achievement-budget-controls:has(#achievement-allow-over-budget:checked) {
+  border-color: var(--over-budget-border);
+}
+#page-achievements .achievement-budget-toggle:has(input:checked) { color: var(--over-budget-text); }
+@media (max-width: 480px) {
+  #page-achievements .achievement-stat-group,
+  #page-achievements .achievement-stat-comparison-group { padding: 10px; }
+  #page-achievements .achievement-budget-controls { padding: 12px; }
+}
