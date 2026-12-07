@@ -2124,6 +2124,24 @@ function addHelpListeners() {
 // RENDER EVERYTHING
 // =============================
 
+// Validate a complete optimizer target against the live actual snapshot and wallet.
+export function applyAchievementOptimizerPlan(target) {
+  if(!plannerState||!target||!target.levels||!target.unlocked)return false;
+  const current=plannerState.current;
+  for(const item of achievements){
+    const name=item.name;
+    if(Boolean(target.unlocked[name])!==Boolean(current.unlocked[name]))return false;
+    if(target.unlocked[name]&&!item.levels.some(row=>row.level===target.levels[name]))return false;
+  }
+  const normalized=normalizeAchievementDependencies(achievements,target);
+  if(achievements.some(item=>(normalized.levels[item.name]||0)!==(target.levels[item.name]||0)))return false;
+  const delta=getAchievementProgressCost(achievements,normalized)-getAchievementProgressCost(achievements,current);
+  if(delta>ownedTokens)return false;
+  plannerState.planned=copyProgress(normalized);showProgress("plan");selectedFilter="all";saveState();render();
+  document.querySelectorAll("#page-achievements .filter-button").forEach(button=>button.classList.toggle("active",button.dataset.filter==="all"));
+  return true;
+}
+
 function render() {
   let notice = document.getElementById("achievement-dependency-notice");
   if (!notice) {
