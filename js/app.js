@@ -311,7 +311,26 @@ function addBackupListeners() {
   });
 }
 
+function initTheme() {
+  const button=document.getElementById("theme-toggle");
+  const media=window.matchMedia("(prefers-color-scheme: dark)");
+  let preference=null;
+  try { preference=localStorage.getItem("palmonTheme"); } catch (_) {}
+  const apply=theme=>{
+    document.documentElement.dataset.theme=theme;
+    button.textContent=theme==="dark"?"Light mode":"Dark mode";
+    button.setAttribute("aria-pressed",String(theme==="dark"));
+  };
+  apply(preference==="dark"||preference==="light"?preference:media.matches?"dark":"light");
+  button.addEventListener("click",()=>{
+    preference=document.documentElement.dataset.theme==="dark"?"light":"dark";
+    apply(preference);
+    try { localStorage.setItem("palmonTheme",preference); } catch (_) {}
+  });
+  media.addEventListener?.("change",event=>{if(!preference)apply(event.matches?"dark":"light");});
+}
 async function startApp() {
+  initTheme();
   addBackupListeners();
 
   addNavigationListeners();
