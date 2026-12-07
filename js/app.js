@@ -14,16 +14,15 @@ import {
   initResearchSystem
 } from "./research.js";
 
-import {
-  initTeamOverview
-} from "./team-overview.js";
+import { renderOverview } from "./overview.js";
+import { renderOptimizer } from "./optimizer.js";
+import { exportPlannerBackup, importPlannerBackup } from "./storage.js";
 
 import {
   clearAchievementState,
   clearEquipmentState,
   clearBossPalmonState,
   clearResearchState,
-  clearTeamState,
   clearAllPlannerState
 } from "./storage.js";
 
@@ -91,6 +90,8 @@ function showPage(
   targetPage.classList.add(
     "active"
   );
+  if (pageName === "overview") renderOverview();
+  if (pageName === "optimizer") renderOptimizer();
 
 
   const activeButton =
@@ -123,7 +124,7 @@ function showPage(
 function addNavigationListeners() {
   document
     .querySelectorAll(
-      ".nav-button"
+      ".nav-button, .hub-tool[data-page]"
     )
     .forEach(
       button => {
@@ -212,26 +213,10 @@ function addResetListeners() {
       "reset-all-button",
 
     message:
-      "Reset ALL saved calculator progress?\n\nTeams, Achievements, Equipment, Boss Palmon and Research will all be reset.",
+      "Reset ALL saved calculator progress?\n\nAchievements, Equipment, Boss Palmon, Research and previously saved Teams will all be reset.",
 
     reset:
       clearAllPlannerState
-  });
-
-
-  // ---------------------------------
-  // TEAMS / OVERVIEW
-  // ---------------------------------
-
-  addResetListener({
-    buttonId:
-      "team-reset-button",
-
-    message:
-      "Reset all Teams and Palmon assignments?",
-
-    reset:
-      clearTeamState
   });
 
 
@@ -304,7 +289,49 @@ function addResetListeners() {
 // START APP
 // =============================
 
+function addBackupListeners() {
+  const status = document.getElementById("backup-status");
+  const file = document.getElementById("backup-file");
+  document.getElementById("backup-export")?.addEventListener("click",()=>{
+    try {
+      const url=URL.createObjectURL(new Blob([JSON.stringify(exportPlannerBackup(),null,2)],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download="palmon-backup-"+new Date().toISOString().slice(0,10)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      status.textContent="Backup exported.";
+    }catch(error){status.textContent=error.message;}
+  });
+  document.getElementById("backup-import")?.addEventListener("click",()=>file.click());
+  file?.addEventListener("change",async()=>{
+    try {
+      if(!file.files[0])return;
+      if(file.files[0].size>10000000)throw new Error("Backup exceeds 10 MB.");
+      const backup=JSON.parse(await file.files[0].text());
+      if(!confirm("Replace all locally saved progress with this backup? Export your current data first if needed."))return;
+      importPlannerBackup(backup);location.reload();
+    }catch(error){status.textContent="Import failed: "+error.message;}finally{file.value="";}
+  });
+}
+
+function initTheme() {
+  const button=document.getElementById("theme-toggle");
+  const media=window.matchMedia("(prefers-color-scheme: dark)");
+  let preference=null;
+  try { preference=localStorage.getItem("palmonTheme"); } catch (_) {}
+  const apply=theme=>{
+    document.documentElement.dataset.theme=theme;
+    button.textContent=theme==="dark"?"Light mode":"Dark mode";
+    button.setAttribute("aria-pressed",String(theme==="dark"));
+  };
+  apply(preference==="dark"||preference==="light"?preference:media.matches?"dark":"light");
+  button.addEventListener("click",()=>{
+    preference=document.documentElement.dataset.theme==="dark"?"light":"dark";
+    apply(preference);
+    try { localStorage.setItem("palmonTheme",preference); } catch (_) {}
+  });
+  media.addEventListener?.("change",event=>{if(!preference)apply(event.matches?"dark":"light");});
+}
 async function startApp() {
+  initTheme();
+  addBackupListeners();
 
   addNavigationListeners();
 
@@ -323,10 +350,8 @@ async function startApp() {
   ]);
 
 
-  // The Team Overview consumes the live
-  // Achievement / Research / Boss state,
-  // so initialize it after those systems.
-  await initTeamOverview();
+  // Team builder code and saved assignments are retained but no longer initialized.
+  if (currentPage === "overview") renderOverview();
 }
 
 

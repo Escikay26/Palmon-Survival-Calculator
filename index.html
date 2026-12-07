@@ -6,6 +6,12 @@
 
   <title>Palmon Calculator</title>
 
+  <script>
+    try {
+      const theme = localStorage.getItem("palmonTheme");
+      document.documentElement.dataset.theme = theme === "dark" || theme === "light" ? theme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    } catch (_) {}
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 
@@ -18,16 +24,17 @@
 
       <div>
         <h1>Palmon Calculator</h1>
-        <p>Plan your progression, stats and Palmon team.</p>
+        <p>Plan your progression and compare upgrades.</p>
       </div>
 
+      <div class="topbar-actions"><button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false">Dark mode</button>
       <button
         id="reset-all-button"
         class="reset-button reset-button-danger"
         type="button"
       >
         Reset All
-      </button>
+      </button></div>
 
     </div>
   </header>
@@ -73,6 +80,7 @@
         Research
       </button>
 
+    <button class="nav-button" data-page="optimizer">Upgrade Optimizer</button>
     </div>
   </nav>
 
@@ -82,53 +90,32 @@
   <main class="container">
 
 
-    <!-- ============================= -->
-    <!-- OVERVIEW / TEAMS -->
-    <!-- ============================= -->
-
-    <section
-      id="page-overview"
-      class="app-page active"
-    >
-
-      <div class="page-header page-header-with-action">
-
-        <div>
-
-          <h2>
-            Overview
-          </h2>
-
-          <p>
-            Build your Palmon teams, assign Equipment
-            and preview calculated Palmon stats.
-          </p>
-
-        </div>
-
-
-        <div class="page-header-actions">
-
-          <button
-            id="team-reset-button"
-            class="reset-button"
-            type="button"
-          >
-            Reset Teams
-          </button>
-
-        </div>
-
+    <!-- OVERVIEW -->
+    <section id="page-overview" class="app-page active">
+      <div class="page-header">
+        <h2>Overview</h2>
+        <p>Plan your progression and make the most of your resources.</p>
       </div>
-
-
-      <div
-        id="team-overview-root"
-      ></div>
-
+      <section class="hub-resources" aria-labelledby="hub-resources-title">
+        <h3 id="hub-resources-title">Resources invested</h3>
+        <p>Based on your saved current progress, excluding planned upgrades.</p>
+        <div class="hub-resource-grid">
+          <div class="hub-resource"><span>UR Tokens used</span><strong id="hub-ur-tokens">—</strong></div>
+          <div class="hub-resource"><span>Opus Pearls used (UR)</span><strong id="hub-opus-pearls">—</strong></div>
+          <div class="hub-resource"><span>Enhancement XP used (UR)</span><strong id="hub-enhancement-xp">—</strong></div>
+        </div>
+      </section>
+      <section class="hub-tools" aria-labelledby="hub-tools-title">
+        <h3 id="hub-tools-title">Tools</h3>
+        <div class="hub-tool-grid">
+          <button type="button" class="hub-tool" data-page="achievements"><span><strong>Achievements</strong><small>Plan upgrades and redistribute UR Tokens.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="equipment"><span><strong>Equipment</strong><small>Manage your gear, Ascension and Enhancement.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="boss-palmon"><span><strong>Boss Palmon</strong><small>Explore boss progression and bonuses.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+          <button type="button" class="hub-tool" data-page="research"><span><strong>Research</strong><small>Track your research trees and upgrades.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button><button type="button" class="hub-tool" data-page="optimizer"><span><strong>Upgrade Optimizer</strong><small>Compare upgrades within your resources.</small></span><span class="hub-arrow" aria-hidden="true">→</span></button>
+        </div>
+      </section>
+      <section class="shared-planner"><h3>Save &amp; Backup</h3><p>Your progress is saved locally in this browser. Download a backup before changing devices.</p><div class="shared-plan-actions"><button type="button" id="backup-export">Export Backup</button><button type="button" id="backup-import">Import Backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden></div><p id="backup-status" role="status"></p></section>
     </section>
-
-
 
     <!-- ============================= -->
     <!-- ACHIEVEMENTS -->
@@ -188,14 +175,10 @@
           <div>
 
             <h3>
-              Build Mode
+              Progress &amp; Planning
             </h3>
 
-            <p>
-              Use Unlimited to enter your current build,
-              then switch to Budget Build to plan with
-              your available UR Tokens.
-            </p>
+            <p id="achievement-view-description">Enter your actual in-game achievement levels and owned UR Tokens.</p>
 
           </div>
 
@@ -204,17 +187,13 @@
 
             <button
               class="build-mode-button active"
-              data-build-mode="unlimited"
-            >
-              Unlimited
-            </button>
+              data-build-mode="current" aria-pressed="true"
+            >Current Progress</button>
 
             <button
               class="build-mode-button"
-              data-build-mode="budget"
-            >
-              Budget Build
-            </button>
+              data-build-mode="plan" aria-pressed="false"
+            >Upgrade Plan</button>
 
           </div>
 
@@ -243,22 +222,16 @@
 
           <div class="summary-card">
 
-            <span class="summary-label">
-              Available
-            </span>
+            <span class="summary-label" id="achievement-balance-label">Available</span>
 
-            <strong id="available-tokens">
-              Unlimited
-            </strong>
+            <strong id="available-tokens">0 UR Tokens</strong>
 
           </div>
 
 
           <div class="summary-card">
 
-            <span class="summary-label">
-              Build Cost
-            </span>
+            <span class="summary-label" id="achievement-cost-label">Tokens invested</span>
 
             <strong id="build-cost">
               0 UR Tokens
@@ -279,6 +252,7 @@
           >
             Reset Plan
           </button>
+          <button type="button" class="reset-button" id="achievements-complete-plan" hidden>Mark as Completed</button>
 
         </div>
 
@@ -290,7 +264,7 @@
       <section class="section">
 
         <div class="section-header">
-          <h2>Current Stats</h2>
+          <h2 id="achievement-stats-title">Current Stats</h2>
         </div>
 
         <div
@@ -339,14 +313,32 @@
           Locked
         </button>
 
+        <button class="filter-button" data-filter="changed" id="achievement-changed-filter" hidden>Changed</button>
+
       </div>
         
+        <p id="achievement-dependency-notice" class="achievement-dependency-notice" role="status" hidden></p>
         <div
           id="achievements"
           class="achievement-list"
         ></div>
+        <p id="achievement-empty-list" class="achievement-empty-list" hidden>No achievements match this filter.</p>
 
       </section>
+
+    <aside id="achievement-token-overlay" class="achievement-token-overlay" aria-label="UR Token plan balance" hidden>
+        <div class="achievement-token-overlay-inner">
+          <div class="achievement-token-balance" role="status" aria-atomic="true">
+            <span id="achievement-overlay-label">UR Tokens available</span>
+            <strong id="achievement-overlay-value">0</strong>
+          </div>
+          <div class="achievement-token-cost">
+            <span id="achievement-overlay-cost-label">Net plan cost</span>
+            <strong id="achievement-overlay-cost">0</strong>
+          </div>
+          <button type="button" class="reset-button" id="achievement-overlay-reset">Reset Plan</button>
+        </div>
+      </aside>
 
     </section>
 
@@ -493,6 +485,7 @@
 </section>
 
 
+  <section id="page-optimizer" class="app-page"><div class="page-header"><h2>Upgrade Optimizer</h2><p>Compare affordable upgrades based on your chosen stat priorities.</p></div><div id="optimizer-root"></div></section>
   </main>
 
   <footer class="site-footer">
@@ -631,9 +624,7 @@
             </h3>
 
             <p>
-              Start in
-              <strong>Unlimited</strong>
-              mode.
+              Open <strong>Current Progress</strong>.
               Mark the achievements you already
               own as unlocked and select their
               current levels.
@@ -675,16 +666,11 @@
           <div>
 
             <h3>
-              Start a Budget Build
+              Open Upgrade Plan
             </h3>
 
             <p>
-              Switch to
-              <strong>Budget Build</strong>.
-              Your current achievement setup
-              becomes the starting point and
-              your entered UR Tokens become
-              your available budget.
+              Open <strong>Upgrade Plan</strong>. Your saved current progress remains unchanged.
             </p>
 
           </div>
@@ -705,15 +691,7 @@
             </h3>
 
             <p>
-              Upgrade achievements as you like.
-              Levels you cannot afford are
-              disabled automatically.
-              Changed achievements show their
-              Current → Planned level and Token
-              difference. Use
-              <strong>Reset Plan</strong>
-              to return to the build you had when
-              Budget Build was started.
+              Upgrade or downgrade achievements as you like. You can exceed your owned tokens; the summary shows how many are needed. Downgrades return tokens to your plan. Use <strong>Reset Plan</strong> to restore your current progress.
             </p>
 
           </div>
@@ -756,10 +734,7 @@
           </strong>
 
           <p>
-            Switching from Unlimited to
-            Budget Build uses your current
-            achievement setup as the new
-            starting point.
+            Switch between Current Progress and Upgrade Plan at any time. Both are saved separately.
           </p>
 
         </div>
@@ -834,10 +809,7 @@
             </h3>
 
             <p>
-              Start in
-              <strong>Unlimited</strong>
-              mode. Add the UR and SSR Equipment
-              you own and set each item to its
+              Start in <strong>Current Progress</strong>. Add the UR Equipment you own and set each item to its
               current Enhancement level and
               Ascension.
             </p>
@@ -880,15 +852,11 @@
           <div>
 
             <h3>
-              Start a Budget Build
+              Open Upgrade Plan
             </h3>
 
             <p>
-              Switching to
-              <strong>Budget Build</strong>
-              freezes the current level and
-              Ascension of every Equipment item
-              as your starting point.
+              Open <strong>Upgrade Plan</strong> to plan upgrades without changing your actual inventory. Targets may exceed your available resources.
             </p>
 
           </div>
@@ -913,8 +881,7 @@
               Current → Planned comparison.
               The Changed filter lets you focus
               on planned upgrades, and Reset Plan
-              restores the original Budget Build
-              state.
+              restores your current progress.
             </p>
 
           </div>
@@ -935,13 +902,7 @@
             </h3>
 
             <p>
-              Equipment cards and entire
-              categories can be collapsed.
-              The compact card still shows the
-              three main stats, level and
-              Ascension. Once an item is assigned
-              in the Overview, this tab also shows
-              the Palmon and Team using it.
+              Select an item in the compact inventory to open its editor. Only UR equipment is supported.
             </p>
 
           </div>

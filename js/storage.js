@@ -18,7 +18,9 @@ const TEAM_STORAGE_KEY =
   "teamPlanner";
 
 
+const ACHIEVEMENT_V2_KEY = "achievementPlannerV2";
 const PLANNER_STORAGE_KEYS = [
+  ACHIEVEMENT_V2_KEY,
   ACHIEVEMENT_STORAGE_KEY,
   EQUIPMENT_STORAGE_KEY,
   BOSS_PALMON_STORAGE_KEY,
@@ -32,6 +34,7 @@ const PLANNER_STORAGE_KEYS = [
 // =============================
 
 export function clearAchievementState() {
+  localStorage.removeItem(ACHIEVEMENT_V2_KEY);
   localStorage.removeItem(
     ACHIEVEMENT_STORAGE_KEY
   );
@@ -213,6 +216,95 @@ export function saveAchievementState(
 
 
 // =============================
+// ACHIEVEMENT PROGRESS / PLAN (v2)
+// =============================
+
+// Keep the legacy API intact until the Achievement UI is migrated.
+// This reader never rewrites localStorage during migration.
+function achievementMap(value) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? { ...value }
+    : {};
+}
+
+function achievementProgress(levels, unlocked) {
+  const progress = {
+    levels: achievementMap(levels),
+    unlocked: achievementMap(unlocked)
+  };
+
+  // Older saves did not always include explicit unlock flags.
+  for (const [name, level] of Object.entries(progress.levels)) {
+    if (Number(level) > 0) progress.unlocked[name] = true;
+  }
+  return progress;
+}
+
+export function migrateAchievementPlannerState(value) {
+  const data = achievementMap(value);
+  const tokens = Number(data.ownedTokens);
+  const ownedTokens = Number.isFinite(tokens)
+    ? Math.max(0, Math.floor(tokens))
+    : 0;
+
+  if (data.schemaVersion === 2) {
+    return {
+      schemaVersion: 2,
+      element: data.element || "Water",
+      ownedTokens,
+      current: achievementProgress(data.current?.levels, data.current?.unlocked),
+      planned: achievementProgress(data.planned?.levels, data.planned?.unlocked)
+    };
+  }
+
+  const planned = achievementProgress(data.levels, data.unlocked);
+  const isBudget = data.buildMode === "budget";
+  const hasSnapshot = ["budgetBaseLevels", "budgetBaseUnlocked"].every(
+    key => data[key] && typeof data[key] === "object" && !Array.isArray(data[key])
+  );
+  const baseline = achievementProgress(data.budgetBaseLevels, data.budgetBaseUnlocked);
+  const hasBaselineEntries = Object.keys(baseline.levels).length > 0 ||
+    Object.keys(baseline.unlocked).length > 0;
+  // A zero-cost, explicitly stored empty baseline is a valid starting point.
+  // A positive-cost baseline without entries cannot be reconstructed.
+  const usableBaseline = hasSnapshot && (hasBaselineEntries || Number(data.budgetBaseCost) === 0);
+  const current = isBudget && usableBaseline
+    ? baseline
+    : achievementProgress(planned.levels, planned.unlocked);
+
+  return {
+    schemaVersion: 2,
+    element: data.element || "Water",
+    ownedTokens,
+    current,
+    planned
+  };
+}
+
+export function loadAchievementPlannerState() {
+  try {
+    return migrateAchievementPlannerState(
+      JSON.parse(localStorage.getItem(ACHIEVEMENT_V2_KEY) || localStorage.getItem(ACHIEVEMENT_STORAGE_KEY))
+    );
+  } catch (error) {
+    console.error("Could not load achievement planner save.", error);
+    return migrateAchievementPlannerState(null);
+  }
+}
+
+// Call only after switching the Achievement UI to the v2 API.
+// A legacy UI must not write over the new schema.
+export function saveAchievementPlannerState(state) {
+  if (state?.schemaVersion !== 2) {
+    throw new TypeError("Expected achievement planner schema version 2.");
+  }
+  localStorage.setItem(
+    ACHIEVEMENT_V2_KEY,
+    JSON.stringify(migrateAchievementPlannerState(state))
+  );
+}
+
+// =============================
 // EQUIPMENT
 // =============================
 
@@ -220,6 +312,8 @@ export function loadEquipmentState() {
 
   const defaultState = {
     items: [],
+    currentItems: null,
+    plannedItems: null,
     buildMode: "unlimited",
     temperitCounts: {
       large: 0,
@@ -268,6 +362,9 @@ export function loadEquipmentState() {
         )
           ? data.items
           : [],
+
+      currentItems: Array.isArray(data.currentItems) ? data.currentItems : null,
+      plannedItems: Array.isArray(data.plannedItems) ? data.plannedItems : null,
 
       buildMode:
         data.buildMode ===
@@ -774,7 +871,9 @@ export function loadBossPalmonState() {
 
       bosses:
         data.bosses ||
-        {}
+        {},
+      current: data.current || null,
+      planned: data.planned || null
 
     };
 
@@ -863,7 +962,9 @@ export function loadResearchState() {
 
       levels:
         data.levels ||
-        {}
+        {},
+      current: data.current || null,
+      planned: data.planned || null
 
     };
 
@@ -911,4 +1012,30 @@ export function saveResearchState(
 
   }
 
+}
+
+export function exportPlannerBackup() {
+  const saves = {};
+  for (const key of PLANNER_STORAGE_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) saves[key] = JSON.parse(raw);
+  }
+  return { format: "palmon-calculator", version: 1, exportedAt: new Date().toISOString(), saves };
+}
+
+export function importPlannerBackup(backup) {
+  if (backup?.format !== "palmon-calculator" || backup.version !== 1 ||
+      !backup.saves || typeof backup.saves !== "object" || Array.isArray(backup.saves)) throw new Error("Unsupported backup format.");
+  const entries = Object.entries(backup.saves);
+  if (!entries.length || entries.some(([key,value]) => !PLANNER_STORAGE_KEYS.includes(key) || !value || typeof value !== "object" || Array.isArray(value))) throw new Error("Invalid backup contents.");
+  const previous = new Map(PLANNER_STORAGE_KEYS.map(key => [key, localStorage.getItem(key)]));
+  try {
+    for (const key of PLANNER_STORAGE_KEYS) localStorage.removeItem(key);
+    for (const [key,value] of entries) localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    for (const [key,value] of previous) {
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,value);
+    }
+    throw error;
+  }
 }

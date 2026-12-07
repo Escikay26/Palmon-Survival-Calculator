@@ -30,6 +30,10 @@ let equipmentData = null;
 let palmonNameById = {};
 
 let items = [];
+let currentItems = [];
+let plannedItems = [];
+let archivedCurrentItems = [];
+let archivedPlannedItems = [];
 
 let buildMode =
   "unlimited";
@@ -51,7 +55,9 @@ let budgetBaseItems = {};
 
 let nextInstanceId = 1;
 
-let activeAddCategory = null;
+let equipmentPickerOpen = false;
+let selectedItemId = null;
+const openEnhancementIds = new Set();
 
 let budgetWarning = "";
 
@@ -235,24 +241,56 @@ initEquipmentSystem() {
 // SAVE / LOAD
 // ========================================
 
-function saveState() {
-  saveEquipmentState({
-    items,
-    buildMode,
-    temperitCounts,
-    ownedOpusPearls,
-    budgetBaseCost,
-    budgetBaseItems,
-    nextInstanceId
-  });
-
-  window.dispatchEvent(
-    new CustomEvent(
-      "equipment-state-changed"
-    )
-  );
+function copyInventory(inventory) {
+  return inventory.map(item => ({ ...item }));
 }
 
+export function reconcileEquipmentPlan(previous, current, planned) {
+  const old = new Map(previous.map(item => [item.instanceId, item]));
+  const targets = new Map(planned.map(item => [item.instanceId, item]));
+  return current.map(item => {
+    const base = old.get(item.instanceId);
+    const target = targets.get(item.instanceId);
+    if (!base || !target || base.equipmentId !== item.equipmentId) return { ...item };
+    return {
+      ...item,
+      enhancementLevel: target.enhancementLevel === base.enhancementLevel
+        ? item.enhancementLevel : Math.max(item.enhancementLevel, target.enhancementLevel),
+      ascensionLevel: target.ascensionLevel === base.ascensionLevel
+        ? item.ascensionLevel : Math.max(item.ascensionLevel, target.ascensionLevel)
+    };
+  });
+}
+
+function refreshEquipmentBaseline() {
+  budgetBaseItems = Object.fromEntries(currentItems.map(item => [item.instanceId, {
+    enhancementLevel: item.enhancementLevel, ascensionLevel: item.ascensionLevel
+  }]));
+  budgetBaseCost = currentItems.reduce((total, item) => {
+    const cost = getItemCost(item);
+    total.enhancementXp += cost.enhancementXp;
+    total.opusPearls += cost.opusPearls;
+    return total;
+  }, { enhancementXp: 0, opusPearls: 0 });
+}
+
+function saveState() {
+  if (buildMode === "unlimited") {
+    plannedItems = reconcileEquipmentPlan(currentItems, items, plannedItems);
+    currentItems = copyInventory(items);
+  } else {
+    plannedItems = copyInventory(items);
+  }
+  refreshEquipmentBaseline();
+  saveEquipmentState({
+    items: [...items, ...(buildMode === "budget" ? archivedPlannedItems : archivedCurrentItems)],
+    currentItems: [...currentItems, ...archivedCurrentItems],
+    plannedItems: [...plannedItems, ...archivedPlannedItems],
+    buildMode, temperitCounts,
+    ownedOpusPearls, budgetBaseCost, budgetBaseItems, nextInstanceId
+  });
+  window.dispatchEvent(new CustomEvent("equipment-state-changed"));
+}
 
 function loadSavedState() {
   const data =
@@ -503,6 +541,39 @@ function loadSavedState() {
   }
 
 
+  // Preserve old Budget Build targets, using its saved baseline as actual inventory.
+  const normalizeInventory = inventory => inventory.map(item => ({
+    instanceId: String(item.instanceId || ""),
+    equipmentId: String(item.equipmentId || ""),
+    enhancementLevel: normalizeEquipmentLevel(item.enhancementLevel),
+    ascensionLevel: normalizeEquipmentAscension(item.ascensionLevel)
+  })).filter(item => item.instanceId && getEquipmentDefinition(equipmentData, item.equipmentId));
+  currentItems = data.currentItems !== null
+    ? normalizeInventory(data.currentItems)
+    : items.map(item => ({ ...item, ...(buildMode === "budget" ? budgetBaseItems[item.instanceId] : {}) }));
+  plannedItems = data.plannedItems !== null
+    ? normalizeInventory(data.plannedItems) : copyInventory(items);
+  // Equipment refunds are not confirmed: preserve inventory but plan upgrades only.
+  const originalPlannedItems = copyInventory(plannedItems);
+  const targets = new Map(plannedItems.map(item => [item.instanceId, item]));
+  plannedItems = currentItems.map(item => {
+    const target = targets.get(item.instanceId);
+    return { ...item,
+      enhancementLevel: Math.max(item.enhancementLevel, target?.enhancementLevel || 0),
+      ascensionLevel: Math.max(item.ascensionLevel, target?.ascensionLevel || 0)
+    };
+  });
+  nextInstanceId = Math.max(nextInstanceId, ...currentItems.map(item =>
+    (Number(item.instanceId.replace(/^eq-/, "")) || 0) + 1));
+  // Keep unsupported gear in the save, but outside every active calculation.
+  archivedCurrentItems = currentItems.filter(item => !isUREquipment(item));
+  archivedPlannedItems = originalPlannedItems.filter(item => !isUREquipment(item));
+  currentItems = currentItems.filter(isUREquipment);
+  plannedItems = plannedItems.filter(isUREquipment);
+  buildMode = "unlimited";
+  items = copyInventory(currentItems);
+  refreshEquipmentBaseline();
+
   // Existing inventory starts compact.
   // Newly created items are opened automatically.
   collapsedItemIds =
@@ -532,6 +603,10 @@ function getItem(
   ) || null;
 }
 
+
+function isUREquipment(item) {
+  return getEquipmentDefinition(equipmentData, item.equipmentId)?.rarity === "UR";
+}
 
 function getDefinition(
   item
@@ -790,7 +865,7 @@ function createItem(
       equipmentId
     );
 
-  if (!definition) {
+  if (definition?.rarity !== "UR" || buildMode !== "unlimited") {
     return;
   }
 
@@ -810,12 +885,11 @@ function createItem(
 
   nextInstanceId += 1;
 
-  collapsedItemIds.delete(
-    instanceId
-  );
+  selectedItemId = instanceId;
+  selectedEquipmentFilter = "all";
+  collapsedItemIds.delete(instanceId);
 
-  activeAddCategory =
-    null;
+  equipmentPickerOpen = false;
 
   saveState();
 
@@ -854,9 +928,9 @@ function duplicateItem(
 
   nextInstanceId += 1;
 
-  collapsedItemIds.delete(
-    newInstanceId
-  );
+  selectedItemId = newInstanceId;
+  selectedEquipmentFilter = "all";
+  collapsedItemIds.delete(newInstanceId);
 
   saveState();
 
@@ -901,9 +975,8 @@ function removeItem(
         instanceId
     );
 
-  collapsedItemIds.delete(
-    instanceId
-  );
+  if (selectedItemId === instanceId) selectedItemId = null;
+  collapsedItemIds.delete(instanceId);
 
   saveState();
 
@@ -1026,252 +1099,46 @@ function getPlanCostDelta() {
 // LEVEL CHANGES
 // ========================================
 
-function setEnhancementLevel(
-  instanceId,
-  requestedLevel
-) {
-  const item =
-    getItem(
-      instanceId
-    );
-
-  if (!item) {
-    return;
-  }
-
-  const currentLevel =
-    item.enhancementLevel;
-
-  let targetLevel =
-    normalizeEquipmentLevel(
-      requestedLevel
-    );
-
-  budgetWarning = "";
-
-  if (
-    buildMode ===
-      "budget" &&
-    targetLevel >
-      currentLevel
-  ) {
-    const available =
-      Math.max(
-        0,
-        getAvailableBudget()
-          .enhancementXp
-      );
-
-    const currentCost =
-      getEquipmentEnhancementCostForLevel(
-        equipmentData,
-        currentLevel
-      );
-
-    let affordableLevel =
-      currentLevel;
-
-    for (
-      let level =
-        currentLevel + 1;
-      level <=
-        targetLevel;
-      level += 1
-    ) {
-      const targetCost =
-        getEquipmentEnhancementCostForLevel(
-          equipmentData,
-          level
-        );
-
-      if (
-        targetCost -
-          currentCost <=
-        available
-      ) {
-        affordableLevel =
-          level;
-      }
-      else {
-        break;
-      }
-    }
-
-    if (
-      affordableLevel <
-      targetLevel
-    ) {
-      targetLevel =
-        affordableLevel;
-
-      budgetWarning =
-        "Enhancement target was limited to the highest level your current XP budget can afford.";
-    }
-  }
-
-  item.enhancementLevel =
-    targetLevel;
-
+function setEnhancementLevel(instanceId, requestedLevel) {
+  const item = getItem(instanceId);
+  if (!item) return;
+  const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.enhancementLevel || 0 : 0;
+  item.enhancementLevel = Math.max(minimum, normalizeEquipmentLevel(requestedLevel));
   saveState();
-
   render();
 }
 
-
-function setAscensionLevel(
-  instanceId,
-  requestedAscension
-) {
-  const item =
-    getItem(
-      instanceId
-    );
-
-  if (!item) {
-    return;
-  }
-
-  const currentAscension =
-    item.ascensionLevel;
-
-  let targetAscension =
-    normalizeEquipmentAscension(
-      requestedAscension
-    );
-
-  budgetWarning = "";
-
-  if (
-    buildMode ===
-      "budget" &&
-    targetAscension >
-      currentAscension
-  ) {
-    const available =
-      Math.max(
-        0,
-        getAvailableBudget()
-          .opusPearls
-      );
-
-    const currentCost =
-      getEquipmentAscensionCostForLevel(
-        equipmentData,
-        currentAscension
-      );
-
-    let affordableAscension =
-      currentAscension;
-
-    for (
-      let ascension =
-        currentAscension + 1;
-      ascension <=
-        targetAscension;
-      ascension += 1
-    ) {
-      const targetCost =
-        getEquipmentAscensionCostForLevel(
-          equipmentData,
-          ascension
-        );
-
-      if (
-        targetCost -
-          currentCost <=
-        available
-      ) {
-        affordableAscension =
-          ascension;
-      }
-      else {
-        break;
-      }
-    }
-
-    if (
-      affordableAscension <
-      targetAscension
-    ) {
-      targetAscension =
-        affordableAscension;
-
-      budgetWarning =
-        "Ascension target was limited to the highest level your current Opus Pearl budget can afford.";
-    }
-  }
-
-  item.ascensionLevel =
-    targetAscension;
-
+function setAscensionLevel(instanceId, requestedAscension) {
+  const item = getItem(instanceId);
+  if (!item) return;
+  const minimum = buildMode === "budget" ? budgetBaseItems[instanceId]?.ascensionLevel || 0 : 0;
+  item.ascensionLevel = Math.max(minimum, normalizeEquipmentAscension(requestedAscension));
   saveState();
-
   render();
 }
-
 
 // ========================================
 // BUILD MODE
 // ========================================
 
-function setBuildMode(
-  newMode
-) {
-  if (
-    newMode ===
-    buildMode
-  ) {
-    return;
-  }
-
+function setBuildMode(newMode) {
+  if (!["budget", "unlimited"].includes(newMode) || newMode === buildMode) return;
+  buildMode = newMode;
+  items = copyInventory(newMode === "budget" ? plannedItems : currentItems);
+  if (!getItem(selectedItemId)) selectedItemId = null;
+  refreshEquipmentBaseline();
+  equipmentPickerOpen = false;
+  completionOpen = false;
   budgetWarning = "";
-
-  if (
-    newMode ===
-    "budget"
-  ) {
-    budgetBaseCost =
-      calculateInventoryCost();
-
-    budgetBaseItems =
-      createBudgetSnapshot();
-
-    buildMode =
-      "budget";
-
-    activeAddCategory =
-      null;
-  }
-
-  else {
-    buildMode =
-      "unlimited";
-
-    budgetBaseCost = {
-      enhancementXp: 0,
-      opusPearls: 0
-    };
-
-    budgetBaseItems = {};
-
-    if (
-      selectedEquipmentFilter ===
-      "changed"
-    ) {
-      selectedEquipmentFilter =
-        "all";
-    }
-  }
-
+  if (newMode === "unlimited" && selectedEquipmentFilter === "changed") selectedEquipmentFilter = "all";
   saveState();
-
   render();
 }
-
 
 function resetPlan(
   instanceId = null
 ) {
+  completionOpen = false;
   if (
     buildMode !==
     "budget"
@@ -1391,212 +1258,124 @@ function renderExtraEffects(
 }
 
 
-function renderPlanComparison(
-  item,
-  definition,
-  plannedStats
-) {
-  if (
-    buildMode !==
-    "budget"
-  ) {
-    return "";
-  }
-
-  const baseItem =
-    getBudgetBaseItem(
-      item.instanceId
-    );
-
-  if (!baseItem) {
-    return "";
-  }
-
-  const baseStats =
-    getEquipmentStats({
-      equipmentData,
-      equipmentId:
-        definition.id,
-      level:
-        baseItem.enhancementLevel,
-      ascension:
-        baseItem.ascensionLevel
-    });
-
-  const baseStatMap =
-    Object.fromEntries(
-      baseStats.mainStats.map(
-        stat => [
-          stat.stat,
-          stat
-        ]
-      )
-    );
-
-  const statChanges =
-    plannedStats.mainStats
-      .map(
-        stat => {
-
-          const baseStat =
-            baseStatMap[
-              stat.stat
-            ];
-
-          const delta =
-            stat.value -
-            (
-              baseStat?.value ||
-              0
-            );
-
-          if (
-            Math.abs(
-              delta
-            ) < 0.000001
-          ) {
-            return "";
-          }
-
-          return `
-            <div class="equipment-plan-stat">
-              <span>
-                ${
-                  EQUIPMENT_STAT_NAMES[
-                    stat.stat
-                  ] ||
-                  stat.stat
-                }
-              </span>
-
-              <strong class="${
-                delta >= 0
-                  ? "positive"
-                  : "negative"
-              }">
-                ${
-                  stat.unit ===
-                    "percent"
-                    ? formatSignedNumber(
-                        delta,
-                        "%"
-                      )
-                    : formatSignedNumber(
-                        delta
-                      )
-                }
-              </strong>
-            </div>
-          `;
-
-        }
-      )
-      .filter(
-        Boolean
-      )
-      .join("");
-
-  const baseCost =
-    getItemCost(
-      baseItem
-    );
-
-  const plannedCost =
-    getItemCost(
-      item
-    );
-
-  const xpDelta =
-    plannedCost
-      .enhancementXp -
-    baseCost
-      .enhancementXp;
-
-  const pearlDelta =
-    plannedCost
-      .opusPearls -
-    baseCost
-      .opusPearls;
-
-  const changed =
-    item.enhancementLevel !==
-      baseItem.enhancementLevel ||
-    item.ascensionLevel !==
-      baseItem.ascensionLevel;
-
-  if (!changed) {
-    return "";
-  }
-
-  return `
-    <div class="equipment-plan-comparison changed">
-
-      <div class="equipment-plan-header">
-
-        <div>
-          <span class="equipment-card-section-label">
-            Current → Planned
-          </span>
-
-          <strong>
-            Lv${baseItem.enhancementLevel}
-            ·
-            ${getEquipmentAscensionLabel(
-              equipmentData,
-              baseItem.ascensionLevel
-            )}
-            →
-            Lv${item.enhancementLevel}
-            ·
-            ${getEquipmentAscensionLabel(
-              equipmentData,
-              item.ascensionLevel
-            )}
-          </strong>
-        </div>
-
-        <button
-          type="button"
-          class="equipment-plan-reset-item"
-          data-equipment-reset-item="${item.instanceId}"
-        >
-          Reset Item
-        </button>
-
-      </div>
-
-
-      <div class="equipment-plan-stat-list">
-        ${statChanges}
-      </div>
-
-
-      <div class="equipment-plan-costs">
-
-        <span>
-          XP
-          <strong>
-            ${formatSignedNumber(
-              xpDelta
-            )}
-          </strong>
-        </span>
-
-        <span>
-          Opus Pearls
-          <strong>
-            ${formatSignedNumber(
-              pearlDelta
-            )}
-          </strong>
-        </span>
-
-      </div>
-
-    </div>
-  `;
+// Keep main stats and extra effects separate; aggregate only identical stat/unit pairs.
+export function compareEquipmentStatRows(current, planned) {
+  const aggregate = values => {
+    const map = new Map();
+    for (const entry of values || []) {
+      const unit = entry.unit === "percent" ? "percent" : "flat";
+      const key = entry.stat + "|" + unit;
+      const row = map.get(key) || { stat: entry.stat, unit, value: 0 };
+      row.value += Number(entry.value) || 0;
+      map.set(key, row);
+    }
+    return map;
+  };
+  const before = aggregate(current), after = aggregate(planned);
+  return [...new Set([...before.keys(), ...after.keys()])].map(key => {
+    const row = after.get(key) || before.get(key);
+    const currentValue = before.get(key)?.value || 0;
+    const plannedValue = after.get(key)?.value || 0;
+    return { stat: row.stat, unit: row.unit, current: currentValue, planned: plannedValue,
+      delta: Number((plannedValue - currentValue).toFixed(8)) };
+  });
 }
 
+function renderEquipmentComparisonTable(title, current, planned) {
+  const rows = compareEquipmentStatRows(current, planned);
+  if (!rows.length) return `<div class="equipment-comparison-group"><h5>${title}</h5><p class="equipment-baseline-note">No effects yet.</p></div>`;
+  return `<div class="equipment-comparison-group"><h5>${title}</h5>
+    <div class="equipment-comparison-scroll"><table class="equipment-comparison-table">
+      <thead><tr><th scope="col">Stat</th><th scope="col">Current</th><th scope="col">Planned</th><th scope="col">Change</th></tr></thead>
+      <tbody>${rows.map(row => {
+        const suffix = row.unit === "percent" ? "%" : "";
+        const label = EQUIPMENT_STAT_NAMES[row.stat] || row.stat;
+        const bothUnits = rows.some(other => other.stat === row.stat && other.unit !== row.unit);
+        return `<tr><th scope="row">${label}${bothUnits ? ' <small>' + (suffix || "Flat") + '</small>' : ""}</th>
+          <td>${formatNumber(row.current)}${suffix}</td><td>${formatNumber(row.planned)}${suffix}</td>
+          <td class="${row.delta > 0 ? "stat-gain" : row.delta < 0 ? "stat-loss" : ""}">${row.delta ? formatSignedNumber(row.delta, suffix) : "—"}</td></tr>`;
+      }).join("")}</tbody>
+    </table></div></div>`;
+}
+
+function renderPlanComparison(item, definition, plannedStats) {
+  if (buildMode !== "budget") return "";
+  const baseItem = getBudgetBaseItem(item.instanceId);
+  if (!baseItem) return "";
+  const baseStats = getEquipmentStats({ equipmentData, equipmentId: definition.id, level: baseItem.enhancementLevel, ascension: baseItem.ascensionLevel });
+  const baseCost = getItemCost(baseItem), plannedCost = getItemCost(item);
+  return `<div class="equipment-comparison-panel">
+    <div class="equipment-plan-header"><div><span class="equipment-card-section-label">Current → Planned</span>
+      <strong>Lv${baseItem.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, baseItem.ascensionLevel)} → Lv${item.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, item.ascensionLevel)}</strong></div>
+      <button type="button" class="equipment-plan-reset-item" data-equipment-reset-item="${item.instanceId}" ${isEquipmentItemChanged(item) ? "" : "disabled"}>Reset Item</button></div>
+    ${renderEquipmentComparisonTable("Main Stats", baseStats.mainStats, plannedStats.mainStats)}
+    ${renderEquipmentComparisonTable("Ascension Extra Effects", baseStats.extraEffects, plannedStats.extraEffects)}
+    <p class="equipment-baseline-note">Extra effects are shown separately. Red stars replace corresponding Gold star effects.</p>
+    <div class="equipment-plan-costs"><span>Opus Pearls <strong>${formatSignedNumber(plannedCost.opusPearls - baseCost.opusPearls)}</strong></span>
+      <span>Enhancement XP <strong>${formatSignedNumber(plannedCost.enhancementXp - baseCost.enhancementXp)}</strong></span></div>
+  </div>`;
+}
+
+export function canCompleteEquipmentPlan(cost, owned, changed) {
+  return changed && Number.isFinite(cost.opusPearls) && Number.isFinite(cost.enhancementXp) &&
+    cost.opusPearls >= 0 && cost.enhancementXp >= 0 &&
+    cost.opusPearls <= owned.opusPearls && cost.enhancementXp <= owned.enhancementXp;
+}
+
+let completionOpen = false;
+function completeEquipmentPlan() {
+  const cost = getPlanCostDelta();
+  if (buildMode !== "budget" || !canCompleteEquipmentPlan(cost,
+    { opusPearls: ownedOpusPearls, enhancementXp: getOwnedEnhancementXp() }, items.some(isEquipmentItemChanged))) return;
+  const remaining = { ...temperitCounts };
+  if (cost.enhancementXp > 0) {
+    for (const type of ["large", "medium", "small"]) {
+      const field = document.querySelector('[data-equipment-remaining="' + type + '"]');
+      const value = Number(field?.value);
+      if (!field || field.value.trim() === "" || !Number.isSafeInteger(value) || value < 0 || value > temperitCounts[type]) {
+        budgetWarning = "Enter valid remaining Temperit counts after completing the upgrades.";
+        render();
+        return;
+      }
+      remaining[type] = value;
+    }
+  }
+  if (!window.confirm("Confirm that all planned upgrades have been completed in the game?")) return;
+  ownedOpusPearls -= cost.opusPearls;
+  temperitCounts = remaining;
+  currentItems = copyInventory(items);
+  plannedItems = copyInventory(items);
+  completionOpen = false;
+  budgetWarning = "";
+  buildMode = "unlimited";
+  selectedEquipmentFilter = "all";
+  saveState();
+  render();
+}
+
+function renderEquipmentCompletion() {
+  if (buildMode !== "budget" || !completionOpen) return "";
+  const cost = getPlanCostDelta();
+  return `<section class="equipment-completion-panel">
+    <h3>Mark as Completed</h3>
+    <p>Only confirm after performing the upgrades in the game. ${formatNumber(cost.opusPearls)} Opus Pearls will be deducted.</p>
+    ${cost.enhancementXp > 0 ? `<p>Enter your actual remaining Temperit after the upgrades. XP carryover and item consumption are not confirmed.</p>
+      <div class="equipment-temperit-grid">${["large","medium","small"].map(type => `<label class="equipment-temperit-input"><span>${type}</span><input type="number" min="0" max="${temperitCounts[type]}" step="1" data-equipment-remaining="${type}" required></label>`).join("")}</div>` : ""}
+    <div class="equipment-completion-actions"><button type="button" class="equipment-card-action" data-equipment-complete-cancel>Cancel</button><button type="button" class="equipment-add-button" data-equipment-complete-confirm>Confirm completion</button></div>
+  </section>`;
+}
+
+function renderEquipmentResourceOverlay(available, planDelta) {
+  if (buildMode !== "budget") return "";
+  const balance = (label, value, cost) => `<div class="equipment-overlay-balance ${value < 0 ? "is-needed" : ""}">
+    <span>${label} ${value < 0 ? "needed" : "available"}</span><strong>${formatNumber(Math.abs(value))}</strong>
+    <small>Plan cost: ${formatNumber(cost)}</small></div>`;
+  return `<aside class="equipment-resource-overlay" aria-label="Equipment plan resources" role="status" aria-atomic="true">
+    ${balance("Opus Pearls", available.opusPearls, planDelta.opusPearls)}
+    ${balance("Enhancement XP", available.enhancementXp, planDelta.enhancementXp)}
+    <div class="equipment-overlay-actions"><button type="button" class="equipment-reset-plan-button" data-equipment-reset-plan ${items.some(isEquipmentItemChanged) ? "" : "disabled"}>Reset Plan</button><button type="button" class="equipment-add-button" data-equipment-complete-open ${canCompleteEquipmentPlan(planDelta, { opusPearls: ownedOpusPearls, enhancementXp: getOwnedEnhancementXp() }, items.some(isEquipmentItemChanged)) ? "" : "disabled"}>Mark as Completed</button></div>
+  </aside>`;
+}
 
 function renderInventorySummary() {
   const rarityCounts =
@@ -1719,211 +1498,74 @@ function renderAscensionOptions(
 }
 
 
-function renderItemCard(
-  item
-) {
-  const definition =
-    getDefinition(
-      item
-    );
+function renderAscensionStars(item, minimum) {
+  const button = level => {
+    const active = item.ascensionLevel === level;
+    const label = getEquipmentAscensionLabel(equipmentData, level);
+    const tier = level > 5 ? "red" : level > 0 ? "gold" : "zero";
+    const step = level ? getEquipmentAscensionStepCost(equipmentData, level) : 0;
+    return `<button type="button" class="equipment-star ${tier} ${level <= item.ascensionLevel && level > 0 ? "reached" : ""} ${active ? "selected" : ""}"
+      data-equipment-ascension-target="${level}" data-equipment-instance-id="${item.instanceId}"
+      aria-pressed="${active}" aria-label="${label}" title="${label}${level ? " · " + formatNumber(step) + " Opus Pearls for this step" : ""}"
+      ${level < minimum ? "disabled" : ""}>
+      <span aria-hidden="true">${level ? "★" : "0"}</span><small>${level ? (level > 5 ? level - 5 : level) : "No stars"}</small>
+    </button>`;
+  };
+  return `<div class="equipment-star-picker" role="group" aria-label="Ascension target">
+    <div class="equipment-star-zero">${button(0)}</div>
+    <div class="equipment-star-tier"><span>Gold</span><div class="equipment-star-row">${[1,2,3,4,5].map(button).join("")}</div></div>
+    <div class="equipment-star-tier"><span>Red</span><div class="equipment-star-row">${[6,7,8,9,10].map(button).join("")}</div></div>
+  </div>`;
+}
 
-  if (!definition) {
-    return "";
-  }
-
-  const displayName =
-    getItemDisplayName(
-      item
-    );
-
-  const isCollapsed =
-    collapsedItemIds.has(
-      item.instanceId
-    );
-
-  const assignment =
-    getEquipmentAssignment(
-      item.instanceId
-    );
-
-  const stats =
-    getEquipmentStats({
-      equipmentData,
-      equipmentId:
-        definition.id,
-      level:
-        item.enhancementLevel,
-      ascension:
-        item.ascensionLevel
-    });
-
-  const nextEnhancementCost =
-    item.enhancementLevel >=
-      EQUIPMENT_MAX_LEVEL
-      ? null
-      : getEquipmentEnhancementStepCost(
-          equipmentData,
-          item.enhancementLevel
-        );
-
-  const nextAscensionCost =
-    item.ascensionLevel >=
-      EQUIPMENT_MAX_ASCENSION
-      ? null
-      : getEquipmentAscensionStepCost(
-          equipmentData,
-          item.ascensionLevel + 1
-        );
-
-  const planComparison =
-    renderPlanComparison(
-      item,
-      definition,
-      stats
-    );
-
-  const ascensionBoost =
-    item.ascensionLevel *
-    (
-      Number(
-        equipmentData
-          ?.ascension
-          ?.mainStatPercentPerLevel
-      ) || 10
-    );
-
+function renderItemCard(item) {
+  const definition = getDefinition(item);
+  if (!definition) return "";
+  const displayName = getItemDisplayName(item);
+  const planning = buildMode === "budget";
+  const base = planning ? getBudgetBaseItem(item.instanceId) : null;
+  const minimumAscension = base?.ascensionLevel || 0;
+  const minimumEnhancement = base?.enhancementLevel || 0;
+  const stats = getEquipmentStats({ equipmentData, equipmentId: definition.id, level: item.enhancementLevel, ascension: item.ascensionLevel });
+  const nextEnhancementCost = item.enhancementLevel >= EQUIPMENT_MAX_LEVEL ? null : getEquipmentEnhancementStepCost(equipmentData, item.enhancementLevel);
+  const nextAscensionCost = item.ascensionLevel >= EQUIPMENT_MAX_ASCENSION ? null : getEquipmentAscensionStepCost(equipmentData, item.ascensionLevel + 1);
+  const invested = getEquipmentAscensionCostForLevel(equipmentData, item.ascensionLevel);
+  const baseline = getEquipmentAscensionCostForLevel(equipmentData, minimumAscension);
+  const ascensionBoost = item.ascensionLevel * (Number(equipmentData?.ascension?.mainStatPercentPerLevel) || 10);
   return `
-    <article
-      class="equipment-card ${isCollapsed ? "collapsed" : "expanded"}"
-      data-equipment-instance="${item.instanceId}"
-    >
-
+    <article class="equipment-card expanded equipment-focused-editor" data-equipment-instance="${item.instanceId}">
       <div class="equipment-card-header">
-
-        <div>
-          <div class="equipment-card-title-row">
-
-            <span
-              class="equipment-rarity equipment-rarity-${definition.rarity.toLowerCase()}"
-            >
-              ${definition.rarity}
-            </span>
-
-            <h4>
-              ${displayName}
-            </h4>
-
-          </div>
-
-          <p>
-            Enhancement Lv${item.enhancementLevel}
-            ·
-            ${getEquipmentAscensionLabel(
-              equipmentData,
-              item.ascensionLevel
-            )}
-          </p>
-
-          ${
-            assignment
-              ? `
-                <div class="equipment-assignment-badge">
-                  Equipped by
-                  <strong>
-                    ${assignment.palmonName}
-                  </strong>
-                  ·
-                  ${assignment.teamName}
-                </div>
-              `
-              : `
-                <div class="equipment-unassigned-badge">
-                  Unassigned
-                </div>
-              `
-          }
-        </div>
-
-
+        <div><div class="equipment-card-title-row"><span class="equipment-rarity equipment-rarity-ur">UR</span><h4>${displayName}</h4></div>
+          <p>Enhancement Lv${item.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, item.ascensionLevel)}</p></div>
         <div class="equipment-card-actions">
-
-          <button
-            class="equipment-card-action equipment-card-toggle"
-            type="button"
-            data-equipment-toggle="${item.instanceId}"
-            aria-expanded="${isCollapsed ? "false" : "true"}"
-            title="${isCollapsed ? "Expand equipment" : "Collapse equipment"}"
-          >
-            ${isCollapsed ? "▾" : "▴"}
-          </button>
-
-          <button
-            class="equipment-card-action"
-            type="button"
-            data-equipment-duplicate="${item.instanceId}"
-            ${
-              buildMode ===
-                "budget"
-                ? "disabled"
-                : ""
-            }
-            title="Duplicate this inventory item"
-          >
-            Duplicate
-          </button>
-
-          <button
-            class="equipment-card-action equipment-card-remove"
-            type="button"
-            data-equipment-remove="${item.instanceId}"
-            ${
-              buildMode ===
-                "budget"
-                ? "disabled"
-                : ""
-            }
-          >
-            Remove
-          </button>
-
+          <button type="button" class="equipment-card-action" data-equipment-toggle="${item.instanceId}">Close</button>
+          ${planning ? "" : `<button type="button" class="equipment-card-action" data-equipment-duplicate="${item.instanceId}">Duplicate</button><button type="button" class="equipment-card-action equipment-card-remove" data-equipment-remove="${item.instanceId}">Remove</button>`}
         </div>
-
       </div>
-
-
-      <div class="equipment-current-stats">
-
-        <span class="equipment-card-section-label">
-          ${
-            buildMode ===
-              "budget"
-              ? "Planned Main Stats"
-              : "Current Main Stats"
-          }
-        </span>
-
-        <div class="equipment-stat-list">
-          ${renderMainStats(
-            stats.mainStats
-          )}
-        </div>
-
-        <div class="equipment-ascension-main-boost">
-          Ascension main-stat boost:
-          <strong>
-            +${ascensionBoost}%
-          </strong>
-        </div>
-
-      </div>
-
-
       <div class="equipment-card-details">
+        <section class="equipment-control-section equipment-ascension-primary">
+          <div class="equipment-control-heading"><div><strong>Ascension</strong><span>${getEquipmentAscensionLabel(equipmentData, item.ascensionLevel)}</span></div><span class="equipment-main-boost">+${ascensionBoost}% main stats</span></div>
+          ${planning ? `<p class="equipment-baseline-note">Current: ${getEquipmentAscensionLabel(equipmentData, minimumAscension)} · Select your target</p>` : ""}
+          ${renderAscensionStars(item, minimumAscension)}
+          <div class="equipment-ascension-cost-grid">
+            <div><small>${planning ? "Planned Opus Pearls" : "Invested Opus Pearls"}</small><strong>${formatNumber(planning ? invested - baseline : invested)}</strong></div>
+            <div><small>Next star</small><strong>${nextAscensionCost === null ? "MAX" : formatNumber(nextAscensionCost) + " Pearls"}</strong></div>
+          </div>
+        </section>
+        ${planning ? renderPlanComparison(item, definition, stats) : `        <div class="equipment-current-stats">
+          <span class="equipment-card-section-label">${planning ? "Planned Main Stats" : "Current Main Stats"}</span>
+          <div class="equipment-stat-list">${renderMainStats(stats.mainStats)}</div>
+        </div>
+        <div class="equipment-extra-section">
+          <span class="equipment-card-section-label">Active Ascension Extra Effects</span>
+          <div class="equipment-extra-list">${renderExtraEffects(stats.extraEffects)}</div>
+          <p class="equipment-baseline-note">Red stars replace the corresponding Gold star effects.</p>
+        </div>
 
-      ${planComparison}
-
-
-      <div class="equipment-control-section">
+`}
+        <details class="equipment-enhancement-details" data-equipment-enhancement-details="${item.instanceId}" ${openEnhancementIds.has(item.instanceId) ? "open" : ""}>
+          <summary>Enhancement <span>Lv. ${item.enhancementLevel}</span></summary>
+                <div class="equipment-control-section equipment-enhancement-body">
 
         <div class="equipment-control-heading">
           <div>
@@ -1958,7 +1600,7 @@ function renderItemCard(
             type="button"
             data-equipment-level-step="-10"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel <= 0 ? "disabled" : ""}
+            ${item.enhancementLevel <= (buildMode === "budget" ? budgetBaseItems[item.instanceId]?.enhancementLevel || 0 : 0) ? "disabled" : ""}
           >
             −10
           </button>
@@ -1967,7 +1609,7 @@ function renderItemCard(
             type="button"
             data-equipment-level-step="-1"
             data-equipment-instance-id="${item.instanceId}"
-            ${item.enhancementLevel <= 0 ? "disabled" : ""}
+            ${item.enhancementLevel <= (buildMode === "budget" ? budgetBaseItems[item.instanceId]?.enhancementLevel || 0 : 0) ? "disabled" : ""}
           >
             −1
           </button>
@@ -1975,7 +1617,7 @@ function renderItemCard(
           <input
             class="equipment-level-input"
             type="number"
-            min="0"
+            min="${minimumEnhancement}"
             max="100"
             step="1"
             value="${item.enhancementLevel}"
@@ -2016,7 +1658,7 @@ function renderItemCard(
         <input
           class="equipment-level-range"
           type="range"
-          min="0"
+          min="${minimumEnhancement}"
           max="100"
           step="1"
           value="${item.enhancementLevel}"
@@ -2027,264 +1669,73 @@ function renderItemCard(
       </div>
 
 
-      <div class="equipment-control-section">
 
-        <div class="equipment-control-heading">
-          <div>
-            <strong>
-              Ascension
-            </strong>
-
-            <span>
-              Gold 1–5 → Red 1–5
-            </span>
-          </div>
-
-          <span>
-            Next:
-            <strong>
-              ${
-                nextAscensionCost ===
-                  null
-                  ? "MAX"
-                  : `${formatNumber(
-                      nextAscensionCost
-                    )} Opus Pearls`
-              }
-            </strong>
-          </span>
-        </div>
-
-
-        <div class="equipment-ascension-controls">
-
-          <button
-            type="button"
-            data-equipment-ascension-step="-1"
-            data-equipment-instance-id="${item.instanceId}"
-            ${item.ascensionLevel <= 0 ? "disabled" : ""}
-          >
-            −1
-          </button>
-
-          <select
-            class="equipment-ascension-select"
-            data-equipment-ascension-select="${item.instanceId}"
-          >
-            ${renderAscensionOptions(
-              item.ascensionLevel
-            )}
-          </select>
-
-          <button
-            type="button"
-            data-equipment-ascension-step="1"
-            data-equipment-instance-id="${item.instanceId}"
-            ${item.ascensionLevel >= 10 ? "disabled" : ""}
-          >
-            +1
-          </button>
-
-          <button
-            type="button"
-            class="equipment-level-max-button"
-            data-equipment-ascension-max="${item.instanceId}"
-            ${item.ascensionLevel >= 10 ? "disabled" : ""}
-          >
-            MAX
-          </button>
-
-        </div>
-
+        </details>
       </div>
-
-
-      <div class="equipment-extra-section">
-
-        <span class="equipment-card-section-label">
-          Active Ascension Extra Effects
-        </span>
-
-        <div class="equipment-extra-list">
-          ${renderExtraEffects(
-            stats.extraEffects
-          )}
-        </div>
-
-      </div>
-
-      </div>
-
-    </article>
-  `;
+    </article>`;
 }
 
-
-function renderCategory(
-  category
-) {
-  const categoryItems =
-    items.filter(
-      item =>
-        getDefinition(
-          item
-        )?.category ===
-        category.id
-    );
-
-  const visibleItems =
-    categoryItems.filter(
-      matchesEquipmentFilter
-    );
-
-  const isCollapsed =
-    collapsedCategoryIds.has(
-      category.id
-    );
-
-  const addOpen =
-    activeAddCategory ===
-      category.id &&
-    !isCollapsed;
-
-  const countText =
-    selectedEquipmentFilter ===
-      "all"
-      ? `${categoryItems.length} ${categoryItems.length === 1 ? "item" : "items"}`
-      : `${visibleItems.length} shown · ${categoryItems.length} total`;
-
-  const addOptions =
-    (
-      equipmentData?.rarities ||
-      []
-    )
-      .map(
-        rarity => {
-
-          const definition =
-            getEquipmentDefinitionByCategoryAndRarity(
-              equipmentData,
-              category.id,
-              rarity
-            );
-
-          if (!definition) {
-            return "";
-          }
-
-          return `
-            <button
-              type="button"
-              class="equipment-add-option"
-              data-equipment-add-id="${definition.id}"
-            >
-              <span class="equipment-rarity equipment-rarity-${rarity.toLowerCase()}">
-                ${rarity}
-              </span>
-
-              ${definition.name}
-            </button>
-          `;
-
-        }
-      )
-      .join("");
-
+function renderInventoryRow(item) {
+  const definition = getDefinition(item);
+  if (!definition) return "";
+  const base = buildMode === "budget" ? getBudgetBaseItem(item.instanceId) : null;
+  const changed = isEquipmentItemChanged(item);
+  const selected = selectedItemId === item.instanceId;
+  const ascension = getEquipmentAscensionLabel(equipmentData, item.ascensionLevel);
+  const baseAscension = base ? getEquipmentAscensionLabel(equipmentData, base.ascensionLevel) : "";
+  const level = base && base.enhancementLevel !== item.enhancementLevel
+    ? `${base.enhancementLevel} → ${item.enhancementLevel}` : item.enhancementLevel;
   return `
-    <section class="equipment-category ${isCollapsed ? "collapsed" : "expanded"}">
+    <button type="button" class="equipment-inventory-row ${selected ? "selected" : ""} ${changed ? "changed" : ""}"
+      data-equipment-select="${item.instanceId}" aria-expanded="${selected}" aria-controls="equipment-selected-editor">
+      <span class="equipment-row-rarity equipment-rarity equipment-rarity-${definition.rarity.toLowerCase()}">${definition.rarity}</span>
+      <span class="equipment-row-name"><strong>${getItemDisplayName(item)}</strong><small>Enhancement Lv. ${level}</small></span>
+      <span class="equipment-row-ascension"><small>Ascension</small><strong>${base && base.ascensionLevel !== item.ascensionLevel ? baseAscension + " → " : ""}${ascension}</strong></span>
+      <span class="equipment-row-arrow" aria-hidden="true">${selected ? "−" : "›"}</span>
+    </button>`;
+}
 
-      <div class="equipment-category-header">
+// Neutral, locally defined symbols; replace with permitted game assets later.
+const equipmentPickerSymbols = {
+  weapon: '<path d="M5 19 18 6M13 5l6-2 2 6M4 20l3-1-2-2z"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6z"/>',
+  accessory: '<path d="m12 3 7 6-7 12L5 9zM5 9h14M9 9l3 12 3-12"/>',
+  headgear: '<path d="M3 9 6 5l6 3 6-3 3 4-2 9-7 3-7-3zM6 12l4 2m4 0 4-2"/>'
+};
 
-        <div>
-          <h3>
-            ${category.name}
-          </h3>
+function renderEquipmentPicker() {
+  if (!equipmentPickerOpen || buildMode !== "unlimited") return "";
+  const choices = (equipmentData.categories || []).map(category => {
+    const item = getEquipmentDefinitionByCategoryAndRarity(equipmentData, category.id, "UR");
+    if (!item) return "";
+    const count = items.filter(entry => entry.equipmentId === item.id).length;
+    return `<button type="button" class="equipment-picker-option" data-equipment-add-id="${item.id}">
+      <span class="equipment-picker-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${equipmentPickerSymbols[category.id] || '<circle cx="12" cy="12" r="8"/>'}</svg></span>
+      <strong>${item.name}</strong><small>${category.name} · ${count} owned</small>
+    </button>`;
+  }).join("");
+  return `<section id="equipment-picker" class="equipment-picker" aria-labelledby="equipment-picker-title">
+    <div class="equipment-picker-heading"><div><h3 id="equipment-picker-title">Add Equipment</h3><p>Select a UR item to add another copy.</p></div><button type="button" class="equipment-card-action" data-equipment-picker-close aria-label="Close equipment picker">Close</button></div>
+    <div class="equipment-picker-grid">${choices}</div>
+  </section>`;
+}
 
-          <span>
-            ${countText}
-          </span>
-        </div>
-
-
-        <div class="equipment-category-actions">
-
-          <button
-            type="button"
-            class="equipment-category-toggle"
-            data-equipment-category-toggle="${category.id}"
-            aria-expanded="${isCollapsed ? "false" : "true"}"
-            title="${isCollapsed ? "Expand category" : "Collapse category"}"
-          >
-            ${isCollapsed ? "▾" : "▴"}
-          </button>
-
-          <button
-            type="button"
-            class="equipment-add-button"
-            data-equipment-add-category="${category.id}"
-            ${
-              buildMode ===
-                "budget"
-                ? "disabled"
-                : ""
-            }
-            title="${
-              buildMode ===
-                "budget"
-                ? "Switch to Unlimited mode to change the inventory."
-                : `Add ${category.name}`
-            }"
-          >
-            + Add
-          </button>
-
-        </div>
-
-      </div>
-
-
-      <div class="equipment-category-content">
-
-        ${
-          addOpen &&
-          buildMode ===
-            "unlimited"
-            ? `
-              <div class="equipment-add-menu">
-                ${addOptions}
-              </div>
-            `
-            : ""
-        }
-
-
-        <div class="equipment-category-items">
-
-          ${
-            visibleItems.length > 0
-              ? visibleItems
-                  .map(
-                    renderItemCard
-                  )
-                  .join("")
-              : `
-                <div class="equipment-empty-state">
-                  ${
-                    selectedEquipmentFilter ===
-                      "all"
-                      ? `No ${category.name} added yet.`
-                      : "No matching equipment in this category."
-                  }
-                </div>
-              `
-          }
-
-        </div>
-
-      </div>
-
-    </section>
-  `;
+function renderCompactInventory() {
+  const groups = (equipmentData.categories || []).map(category => {
+    const visible = items.filter(item => getDefinition(item)?.category === category.id && matchesEquipmentFilter(item));
+    if (!visible.length) return "";
+    return `<section class="equipment-list-group">
+      <div class="equipment-list-group-heading"><h3>${category.name} <small>${visible.length}</small></h3></div>
+      <div class="equipment-list-rows">${visible.map(renderInventoryRow).join("") || '<p class="equipment-list-empty">No equipment added yet.</p>'}</div>
+    </section>`;
+  }).join("");
+  const selected = getItem(selectedItemId);
+  return `<div class="equipment-workspace">
+    <div class="equipment-list-pane">${groups || `<p class="equipment-list-empty">${items.length ? 'No matching equipment.' : 'No UR equipment added yet.'}</p>`}</div>
+    <div id="equipment-selected-editor" class="equipment-editor-pane" ${selected ? "" : "hidden"}>
+      ${selected ? renderItemCard(selected) : ""}
+    </div>
+  </div>`;
 }
 
 // ========================================
@@ -2316,6 +1767,7 @@ function render() {
   const ownedEnhancementXp =
     getOwnedEnhancementXp();
 
+  document.getElementById("page-equipment")?.classList.toggle("has-equipment-overlay", buildMode === "budget");
   root.innerHTML = `
 
     <section class="build-settings equipment-build-settings">
@@ -2324,13 +1776,11 @@ function render() {
 
         <div>
           <h3>
-            Build Mode
+            Progress &amp; Planning
           </h3>
 
           <p>
-            Use Unlimited to recreate your current inventory.
-            Enter the Temperit and Opus Pearls you own, then
-            switch to Budget Build to plan your upgrades.
+            Enter your actual inventory and resources, then open Upgrade Plan to compare upgrades.
           </p>
         </div>
 
@@ -2347,7 +1797,7 @@ function render() {
             }"
             data-equipment-build-mode="unlimited"
           >
-            Unlimited
+            Current Progress
           </button>
 
           <button
@@ -2360,7 +1810,7 @@ function render() {
             }"
             data-equipment-build-mode="budget"
           >
-            Budget Build
+            Upgrade Plan
           </button>
 
         </div>
@@ -2428,21 +1878,12 @@ function render() {
         <div class="summary-card">
 
           <span class="summary-label">
-            Available XP
+            ${buildMode === "budget" && available.enhancementXp < 0 ? "XP needed" : "Available XP"}
           </span>
 
           <strong>
             ${
-              buildMode ===
-                "unlimited"
-                ? "Unlimited"
-                : formatNumber(
-                    Math.max(
-                      0,
-                      available
-                        .enhancementXp
-                    )
-                  )
+              buildMode === "unlimited" ? formatNumber(ownedEnhancementXp) : formatNumber(Math.abs(available.enhancementXp))
             }
           </strong>
 
@@ -2499,21 +1940,12 @@ function render() {
         <div class="summary-card">
 
           <span class="summary-label">
-            Available Pearls
+            ${buildMode === "budget" && available.opusPearls < 0 ? "Opus Pearls needed" : "Available Pearls"}
           </span>
 
           <strong>
             ${
-              buildMode ===
-                "unlimited"
-                ? "Unlimited"
-                : formatNumber(
-                    Math.max(
-                      0,
-                      available
-                        .opusPearls
-                    )
-                  )
+              buildMode === "unlimited" ? formatNumber(ownedOpusPearls) : formatNumber(Math.abs(available.opusPearls))
             }
           </strong>
 
@@ -2557,8 +1989,8 @@ function render() {
           ${
             buildMode ===
               "budget"
-              ? "Budget Build keeps your current inventory fixed. Temperit is converted into Enhancement XP automatically; downgrading frees that XP and Opus Pearl budget for other planned upgrades."
-              : "Configure the equipment you currently own here. Temperit is the only Enhancement XP source. Each saved item will later be assignable to exactly one Palmon in the Team Overview."
+              ? "Your current inventory stays unchanged. Targets may exceed your available resources. Planned upgrades can be reduced back to current progress."
+              : "Configure the equipment you currently own here. Temperit is converted into Enhancement XP."
           }
         </span>
 
@@ -2599,11 +2031,11 @@ function render() {
 
         <div>
           <h2>
-            Equipment Inventory
+            UR Equipment Inventory
           </h2>
 
           <p>
-            Add multiple copies if you own the same equipment more than once.
+            Only UR equipment is supported. Add multiple copies of the same item if needed.
           </p>
         </div>
 
@@ -2615,7 +2047,7 @@ function render() {
       </div>
 
 
-      ${renderInventorySummary()}
+
 
 
       <div class="equipment-toolbar">
@@ -2625,9 +2057,7 @@ function render() {
           ${
             [
               ["all", "All"],
-              ["changed", "Changed"],
-              ["UR", "UR"],
-              ["SSR", "SSR"]
+              ["changed", "Changed"]
             ]
               .map(
                 ([value, label]) => `
@@ -2647,44 +2077,14 @@ function render() {
         </div>
 
 
-        <div class="equipment-collapse-actions">
-
-          <button
-            type="button"
-            data-equipment-expand-all
-          >
-            Expand All
-          </button>
-
-          <button
-            type="button"
-            data-equipment-collapse-all
-          >
-            Collapse All
-          </button>
-
-        </div>
-
+        ${buildMode === "unlimited" ? `<button type="button" class="equipment-add-button equipment-picker-trigger" data-equipment-picker-open aria-expanded="${equipmentPickerOpen}" aria-controls="equipment-picker">+ Add Equipment</button>` : ""}
       </div>
-
-
-      <div class="equipment-category-grid">
-
-        ${
-          (
-            equipmentData
-              .categories ||
-            []
-          )
-            .map(
-              renderCategory
-            )
-            .join("")
-        }
-
-      </div>
+      ${renderEquipmentPicker()}
+      ${renderCompactInventory()}
 
     </section>
+    ${renderEquipmentCompletion()}
+    ${renderEquipmentResourceOverlay(available, planDelta)}
 
   `;
 
@@ -2796,6 +2196,27 @@ function addHelpListeners() {
 // ========================================
 
 function addListeners() {
+  document.querySelector("[data-equipment-complete-open]")?.addEventListener("click", () => { completionOpen = true; render(); document.querySelector(".equipment-completion-panel")?.scrollIntoView({block:"center"}); });
+  document.querySelector("[data-equipment-complete-cancel]")?.addEventListener("click", () => { completionOpen = false; render(); });
+  document.querySelector("[data-equipment-complete-confirm]")?.addEventListener("click", completeEquipmentPlan);
+  document.querySelectorAll("[data-equipment-ascension-target]").forEach(button => {
+    button.addEventListener("click", () => {
+      const instanceId = button.dataset.equipmentInstanceId;
+      const target = Number(button.dataset.equipmentAscensionTarget);
+      setAscensionLevel(instanceId, target);
+      document.querySelectorAll("[data-equipment-ascension-target]").forEach(next => {
+        if (next.dataset.equipmentInstanceId === instanceId && Number(next.dataset.equipmentAscensionTarget) === target) next.focus({ preventScroll: true });
+      });
+    });
+  });
+  document.querySelectorAll("[data-equipment-enhancement-details]").forEach(details => {
+    details.addEventListener("toggle", () => {
+      const id = details.dataset.equipmentEnhancementDetails;
+      if (details.open) openEnhancementIds.add(id);
+      else openEnhancementIds.delete(id);
+    });
+  });
+
 
   document
     .querySelectorAll(
@@ -2814,10 +2235,9 @@ function addListeners() {
               return;
             }
 
-            selectedEquipmentFilter =
-              button.dataset
-                .equipmentFilter;
-
+            selectedEquipmentFilter = button.dataset.equipmentFilter;
+            const selected = getItem(selectedItemId);
+            if (selected && !matchesEquipmentFilter(selected)) selectedItemId = null;
             render();
 
           }
@@ -2827,143 +2247,27 @@ function addListeners() {
     );
 
 
-  document
-    .querySelectorAll(
-      "[data-equipment-toggle]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const instanceId =
-              button.dataset
-                .equipmentToggle;
-
-            if (
-              collapsedItemIds.has(
-                instanceId
-              )
-            ) {
-              collapsedItemIds.delete(
-                instanceId
-              );
-            }
-            else {
-              collapsedItemIds.add(
-                instanceId
-              );
-            }
-
-            render();
-
-          }
-        );
-
+  document.querySelectorAll("[data-equipment-select]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = button.dataset.equipmentSelect;
+      selectedItemId = selectedItemId === id ? null : id;
+      render();
+      if (selectedItemId) {
+        const editor = document.getElementById("equipment-selected-editor");
+        if (window.matchMedia("(max-width: 900px)").matches) editor?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }
-    );
-
-
-  document
-    .querySelectorAll(
-      "[data-equipment-category-toggle]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            const categoryId =
-              button.dataset
-                .equipmentCategoryToggle;
-
-            if (
-              collapsedCategoryIds.has(
-                categoryId
-              )
-            ) {
-              collapsedCategoryIds.delete(
-                categoryId
-              );
-            }
-            else {
-              collapsedCategoryIds.add(
-                categoryId
-              );
-            }
-
-            activeAddCategory =
-              null;
-
-            render();
-
-          }
-        );
-
-      }
-    );
-
-
-  const expandAllButton =
-    document.querySelector(
-      "[data-equipment-expand-all]"
-    );
-
-  if (expandAllButton) {
-    expandAllButton.addEventListener(
-      "click",
-      () => {
-        collapsedItemIds.clear();
-        collapsedCategoryIds.clear();
-        render();
-      }
-    );
-  }
-
-
-  const collapseAllButton =
-    document.querySelector(
-      "[data-equipment-collapse-all]"
-    );
-
-  if (collapseAllButton) {
-    collapseAllButton.addEventListener(
-      "click",
-      () => {
-
-        collapsedItemIds =
-          new Set(
-            items.map(
-              item =>
-                item.instanceId
-            )
-          );
-
-        collapsedCategoryIds =
-          new Set(
-            (
-              equipmentData
-                ?.categories ||
-              []
-            ).map(
-              category =>
-                category.id
-            )
-          );
-
-        activeAddCategory =
-          null;
-
-        render();
-
-      }
-    );
-  }
-
+    });
+  });
+  document.querySelectorAll("[data-equipment-toggle]").forEach(button => {
+    button.addEventListener("click", () => {
+      const id = selectedItemId;
+      selectedItemId = null;
+      render();
+      document.querySelectorAll("[data-equipment-select]").forEach(row => {
+        if (row.dataset.equipmentSelect === id) row.focus({ preventScroll: true });
+      });
+    });
+  });
 
   document
     .querySelectorAll(
@@ -3037,20 +2341,9 @@ function addListeners() {
     );
 
 
-  const resetPlanButton =
-    document.querySelector(
-      "[data-equipment-reset-plan]"
-    );
-
-  if (resetPlanButton) {
-    resetPlanButton.addEventListener(
-      "click",
-      () => {
-        resetPlan();
-      }
-    );
-  }
-
+  document.querySelectorAll("[data-equipment-reset-plan]").forEach(button => {
+    button.addEventListener("click", () => resetPlan());
+  });
 
   document
     .querySelectorAll(
@@ -3104,79 +2397,33 @@ function addListeners() {
   }
 
 
-  document
-    .querySelectorAll(
-      "[data-equipment-add-category]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            if (
-              buildMode !==
-              "unlimited"
-            ) {
-              return;
-            }
-
-            const category =
-              button.dataset
-                .equipmentAddCategory;
-
-            collapsedCategoryIds.delete(
-              category
-            );
-
-            activeAddCategory =
-              activeAddCategory ===
-                category
-                ? null
-                : category;
-
-            render();
-
-          }
-        );
-
+  const pickerTrigger = document.querySelector("[data-equipment-picker-open]");
+  pickerTrigger?.addEventListener("click", () => {
+    if (buildMode !== "unlimited") return;
+    equipmentPickerOpen = !equipmentPickerOpen;
+    render();
+    document.querySelector(equipmentPickerOpen ? "[data-equipment-add-id]" : "[data-equipment-picker-open]")?.focus({ preventScroll: true });
+  });
+  const closePicker = () => {
+    equipmentPickerOpen = false;
+    render();
+    document.querySelector("[data-equipment-picker-open]")?.focus({ preventScroll: true });
+  };
+  document.querySelector("[data-equipment-picker-close]")?.addEventListener("click", closePicker);
+  document.getElementById("equipment-picker")?.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); closePicker(); }
+  });
+  document.querySelectorAll("[data-equipment-add-id]").forEach(button => {
+    button.addEventListener("click", () => {
+      if (buildMode !== "unlimited") return;
+      createItem(button.dataset.equipmentAddId);
+      const editor = document.getElementById("equipment-selected-editor");
+      if (editor && selectedItemId) {
+        editor.querySelector("[data-equipment-ascension-target]:not(:disabled)")?.focus({ preventScroll: true });
+        editor.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
-    );
-
-
-  document
-    .querySelectorAll(
-      "[data-equipment-add-id]"
-    )
-    .forEach(
-      button => {
-
-        button.addEventListener(
-          "click",
-          () => {
-
-            if (
-              buildMode !==
-              "unlimited"
-            ) {
-              return;
-            }
-
-            createItem(
-              button.dataset
-                .equipmentAddId
-            );
-
-            activeAddCategory =
-              null;
-
-          }
-        );
-
-      }
-    );
-
+    });
+  });
 
   document
     .querySelectorAll(
