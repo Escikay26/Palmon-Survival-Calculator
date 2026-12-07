@@ -14187,3 +14187,27 @@ html[data-theme="dark"] #page-equipment{--budget-ok:#8ae5b1;--budget-ok-bg:#1938
 .shared-guide .help-step{margin:12px 0}
 .shared-guide .help-step p{margin:0;color:var(--text-soft)}
 .shared-guide h3{margin:12px 0}
+
+
+/* Compact optimizer direction indicators, independent of theme. */
+#page-optimizer .optimizer-results-table .optimizer-change-cell {
+  text-align: center;
+  width: 72px;
+  white-space: nowrap;
+}
+#page-optimizer .optimizer-direction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  font-size: 21px;
+  line-height: 1;
+  font-weight: 800;
+}
+#page-optimizer .optimizer-direction.up { color: #18764a; }
+#page-optimizer .optimizer-direction.down { color: #b52e35; }
+html[data-theme="dark"] #page-optimizer .optimizer-direction.up { color: #8ae5b1; }
+html[data-theme="dark"] #page-optimizer .optimizer-direction.down { color: #ffabb4; }
+@media (max-width: 480px) {
+  #page-optimizer .optimizer-results-table .optimizer-change-cell { width: 44px; padding: 8px 4px; }
+}
