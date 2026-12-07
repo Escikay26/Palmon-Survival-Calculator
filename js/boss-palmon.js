@@ -446,95 +446,38 @@ function getNextBloomstoneCost(
   return costs[paidUpgrades];
 }
 
-function normalizeUnlockedSkills() {
-  const boss = getCurrentBoss();
-  const state = getCurrentState();
-
-  if (!boss) return;
-
-  const stars =
-    getStars(state.ascensionProgress);
-
-  boss.skills.forEach(skill => {
-    if (
-      stars < skill.requiredStars
-    ) {
-      return;
-    }
-
-    const currentLevel =
-      Number(
-        state.skillLevels[skill.id]
-      ) || 0;
-
-    if (currentLevel < 1) {
-      state.skillLevels[skill.id] = 1;
-    }
-  });
-}
-
-function saveState() {
-  if (bossView === "current") {
-    for (const [id,state] of Object.entries(bossStates)) {
-      if (!bossPlanned[id] || JSON.stringify(bossPlanned[id]) === JSON.stringify(bossCurrent[id])) bossPlanned[id] = copyBoss(state);
-    }
-    bossCurrent = copyBoss(bossStates);
-  } else {
-    for (const [id,state] of Object.entries(bossStates)) {
-      const base=bossCurrent[id]; if(!base)continue;
-      state.level=Math.max(state.level,base.level);
-      state.ascensionProgress=Math.max(state.ascensionProgress,base.ascensionProgress);
-      for(const [skill,level] of Object.entries(base.skillLevels||{})) state.skillLevels[skill]=Math.max(state.skillLevels[skill]||0,level);
-    }
-    normalizeUnlockedSkills(); bossPlanned = copyBoss(bossStates);
+function normalizeBossState(boss, input, base = null) {
+  const state = { level: clamp(Math.floor(Number(input?.level)||1),1,boss.maxLevel), ascensionProgress:clamp(Math.floor(Number(input?.ascensionProgress)||0),0,boss.ascensionSteps.length), skillLevels:{} };
+  if(base){state.level=Math.max(state.level,base.level);state.ascensionProgress=Math.max(state.ascensionProgress,base.ascensionProgress);}
+  for(const skill of boss.skills){
+    if(getStars(state.ascensionProgress)<skill.requiredStars)continue;
+    state.skillLevels[skill.id]=clamp(Math.max(Math.floor(Number(input?.skillLevels?.[skill.id])||1),base?.skillLevels?.[skill.id]||1),1,skill.maxLevel);
   }
-  saveBossPalmonState({ selectedBossId, bosses: bossCurrent, current: bossCurrent, planned: bossPlanned });
+  return state;
 }
-
-function loadState() {
-  const saved =
-    loadBossPalmonState();
-
-  selectedBossId =
-    saved.selectedBossId ||
-    bossData[0]?.id ||
-    "inkuisitor";
-
-  bossStates =
-    copyBoss(saved.current || saved.bosses || {});
-  bossCurrent = copyBoss(bossStates);
-  bossPlanned = copyBoss(saved.planned || bossStates);
-
-  bossData.forEach(boss => {
-    if (!bossStates[boss.id]) {
-      bossStates[boss.id] =
-        getDefaultBossState();
-    }
-
-    const state =
-      bossStates[boss.id];
-
-    state.level = clamp(
-      Number(state.level) || 1,
-      1,
-      boss.maxLevel
-    );
-
-    state.ascensionProgress =
-      clamp(
-        Number(
-          state.ascensionProgress
-        ) || 0,
-        0,
-        boss.ascensionSteps.length
-      );
-
-    state.skillLevels =
-      state.skillLevels || {};
-  });
-
-  normalizeUnlockedSkills();
-  saveState();
+function normalizeUnlockedSkills() {
+  const boss=getCurrentBoss();if(boss)bossStates[boss.id]=normalizeBossState(boss,getCurrentState(),bossView==="plan"?bossCurrent[boss.id]:null);
+}
+function saveState() {
+  for(const boss of bossData){
+    const id=boss.id;
+    if(bossView==="current"){
+      const old=bossCurrent[id]||getDefaultBossState(), actual=normalizeBossState(boss,bossStates[id]);
+      const target=bossPlanned[id]||old;
+      const merged={level:target.level===old.level?actual.level:target.level,ascensionProgress:target.ascensionProgress===old.ascensionProgress?actual.ascensionProgress:target.ascensionProgress,skillLevels:{}};
+      for(const skill of boss.skills){const k=skill.id;merged.skillLevels[k]=(target.skillLevels?.[k]||0)===(old.skillLevels?.[k]||0)?actual.skillLevels[k]:target.skillLevels?.[k];}
+      bossCurrent[id]=actual;bossPlanned[id]=normalizeBossState(boss,merged,actual);
+    }else bossPlanned[id]=normalizeBossState(boss,bossStates[id],bossCurrent[id]);
+  }
+  bossStates=copyBoss(bossView==="plan"?bossPlanned:bossCurrent);
+  saveBossPalmonState({selectedBossId,bosses:bossCurrent,current:bossCurrent,planned:bossPlanned});
+}
+function loadState(){
+  const saved=loadBossPalmonState();
+  selectedBossId=bossData.some(b=>b.id===saved.selectedBossId)?saved.selectedBossId:bossData[0]?.id;
+  bossCurrent=copyBoss(saved.current||saved.bosses||{});bossPlanned=copyBoss(saved.planned||bossCurrent);
+  for(const boss of bossData){bossCurrent[boss.id]=normalizeBossState(boss,bossCurrent[boss.id]);bossPlanned[boss.id]=normalizeBossState(boss,bossPlanned[boss.id],bossCurrent[boss.id]);}
+  bossStates=copyBoss(bossCurrent);saveState();
 }
 
 function renderBossSelector() {
@@ -1094,7 +1037,7 @@ function render() {
   if (!root) return;
 
   const boss = getCurrentBoss();
-  const state = getCurrentState();
+  let state = getCurrentState();
 
   if (!boss) {
     root.innerHTML =
@@ -1104,6 +1047,7 @@ function render() {
   }
 
   normalizeUnlockedSkills();
+  state = getCurrentState();
 
   root.innerHTML = `
     ${renderBossPlanning(boss, state)}
