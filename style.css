@@ -13894,11 +13894,11 @@ html[data-theme="dark"] .token-input:focus{background:var(--card);}
 html[data-theme="dark"] .stat-card{background:var(--card);}
 html[data-theme="dark"] .filter-button.active{background:var(--card);}
 html[data-theme="dark"] .achievement{background:var(--card);}
-html[data-theme="dark"] .achievement-scope.general{background:#263347;}
-html[data-theme="dark"] .achievement-scope.water{background:#203957;color:#a1c9ff;}
-html[data-theme="dark"] .achievement-scope.fire{background:#49262f;color:#ffae9b;}
-html[data-theme="dark"] .achievement-scope.earth{background:#17392e;color:#7ee2a6;}
-html[data-theme="dark"] .achievement-scope.electric{background:#493b21;color:#f5cb6b;}
+html[data-theme="dark"] .achievement-scope.general{background:#263347;color:#c0cddd;border-color:#6f7f95;}
+html[data-theme="dark"] .achievement-scope.water{background:#203957;color:#a1c9ff;border-color:#6daaf7;}
+html[data-theme="dark"] .achievement-scope.fire{background:#49262f;color:#ff9da7;border-color:#e38a93;}
+html[data-theme="dark"] .achievement-scope.earth{background:#17392e;color:#7ee2a6;border-color:#68c792;}
+html[data-theme="dark"] .achievement-scope.electric{background:#493b21;color:#f5cb6b;border-color:#e1b84a;}
 html[data-theme="dark"] .level-button:hover:not(:disabled){background:var(--card);}
 html[data-theme="dark"] .achievement.locked{background:#222c3b;}
 html[data-theme="dark"] .reset-button{background:var(--card);}
@@ -13926,11 +13926,11 @@ html[data-theme="dark"] .boss-battle-effects{background:linear-gradient(
       #192436
     );}
 html[data-theme="dark"] .boss-skill-level{background:var(--card);}
-html[data-theme="dark"] .achievement-scope.general{background:#263347;color:#c0cddd;}
-html[data-theme="dark"] .achievement-scope.water{background:#203957;color:#a1c9ff;}
-html[data-theme="dark"] .achievement-scope.fire{background:#49262f;color:#ff9da7;}
-html[data-theme="dark"] .achievement-scope.earth{background:#493b21;color:#f5cb6b;}
-html[data-theme="dark"] .achievement-scope.electric{background:#493b21;color:#f5cb6b;}
+
+
+
+
+
 html[data-theme="dark"] .research-tree-button{background:var(--card);}
 html[data-theme="dark"] .research-tree-button.complete:not(.active){background:#17392e;}
 html[data-theme="dark"] .research-tree-header{background:linear-gradient(
