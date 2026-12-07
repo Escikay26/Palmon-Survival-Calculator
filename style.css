@@ -14164,3 +14164,26 @@ html[data-theme="dark"] #page-achievements .stat-scope-electric h3 { color: #f5d
   #page-achievements .achievement-stat-comparison-group { padding: 10px; }
   #page-achievements .achievement-budget-controls { padding: 12px; }
 }
+
+/* Equipment budget protection and shared help. */
+#page-equipment{--budget-ok:#17613e;--budget-ok-bg:#eaf8f0;--budget-ok-border:#8bc7a5;--budget-bad:#a4262e;--budget-bad-bg:#fff0f0;--budget-bad-border:#e2a0a4}
+html[data-theme="dark"] #page-equipment{--budget-ok:#8ae5b1;--budget-ok-bg:#19382e;--budget-ok-border:#3b7758;--budget-bad:#ffabb4;--budget-bad-bg:#39232c;--budget-bad-border:#85515b}
+#page-equipment .equipment-budget-protection{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);margin:12px 0}
+#page-equipment .equipment-budget-protection label{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px}
+#page-equipment .equipment-budget-protection input{accent-color:var(--primary);width:18px;height:18px}
+#page-equipment .equipment-budget-protection p{color:var(--muted);font-size:12px;margin:6px 0 0}
+#page-equipment .equipment-star.affordable-target{border-color:var(--budget-ok-border);background:var(--budget-ok-bg)}
+#page-equipment .equipment-star.over-budget-target{border-color:var(--budget-bad-border);background:var(--budget-bad-bg);color:var(--budget-bad);border-style:dashed}
+#page-equipment .equipment-star.over-budget-target:disabled{opacity:.85}
+#page-equipment .equipment-budget-status{font-size:12px;font-weight:650}
+#page-equipment .equipment-budget-status.is-affordable{color:var(--budget-ok)}
+#page-equipment .equipment-budget-status.is-over-budget{color:var(--budget-bad)}
+#page-equipment .equipment-level-max-button{width:auto;min-width:50px;font-size:11px}
+#page-optimizer [hidden]{display:none!important}
+#page-optimizer details{margin:12px 0}
+#page-optimizer #opt-run,#page-optimizer #opt-apply{margin-top:12px}
+.shared-guide{width:min(600px,calc(100% - 24px));max-height:85vh;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 12px 40px #0005}
+.shared-guide::backdrop{background:#0008}
+.shared-guide .help-step{margin:12px 0}
+.shared-guide .help-step p{margin:0;color:var(--text-soft)}
+.shared-guide h3{margin:12px 0}
