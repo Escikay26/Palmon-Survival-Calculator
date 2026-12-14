@@ -1532,6 +1532,27 @@ function renderLevelSelect(
 // TREE SELECTOR
 // =============================
 
+const researchCategoryIcons = {
+  "Development": "researchcenters_pic_701",
+  "Growth": "researchcenters_pic_702",
+  "Palmon": "researchcenters_pic_703",
+  "Armigo": "researchcenters_pic_709",
+  "Squad 1": "researchcenters_pic_704",
+  "Squad 2": "researchcenters_pic_704",
+  "Squad 3": "researchcenters_pic_704",
+  "Squad 4": "researchcenters_pic_704",
+  "Battle Path": "researchcenters_pic_801",
+  "Guild Duel": "researchcenters_pic_705",
+  "Airship Trading": "researchcenters_pic_710",
+  "Super Armigo": "researchcenters_pic_708",
+  "Boss Boost": "researchcenters_pic_711",
+  "Armigo Boost": "researchcenters_pic_802",
+  "Rally & Attack": "researchcenters_pic_804",
+  "Camp Defense": "researchcenters_pic_803",
+  "Armigo Mastery": "tech_amigo1_05",
+  "Desert Mastery": "tech_4_17"
+};
+
 function renderTreeSelector() {
 
   return `
@@ -1570,10 +1591,9 @@ function renderTreeSelector() {
                   )
                 }"
               >
-                <span>
-                  ${escapeHTML(
-                    tree.name
-                  )}
+                <span class="research-tree-artwork-row">
+                  <img class="research-tree-art" src="./assets/research/${researchCategoryIcons[tree.name]}.png" alt="" width="44" height="44">
+                  <span class="research-tree-name">${escapeHTML(tree.name)}</span>
                 </span>
 
                 <small>
@@ -2191,7 +2211,7 @@ function getTreeLayers(
 // The deployment copies the exact source icons identified by the game data.
 function researchNodeArtwork(node) {
   const name=String(node.icon||"").split("/").pop();
-  return /^[a-zA-Z0-9_-]+$/.test(name)?`<img class="research-node-art" src="./assets/research/${name}.png" alt="" width="28" height="28" loading="lazy">`:"";
+  return /^[a-zA-Z0-9_-]+$/.test(name)?`<img class="research-node-art" src="./assets/research/${name}.png" alt="" width="52" height="52" loading="lazy">`:"";
 }
 const researchResourceArtwork={Lumber:"lumber",Steel:"steel",Electricity:"electricity",Gold:"gold",TriumphBadge:"vs-token"};
 
