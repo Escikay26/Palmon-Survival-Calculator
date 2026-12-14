@@ -12,6 +12,7 @@ Source: https://github.com/Marcelo-Vian/palmon-survival-pedia/tree/main/assets/i
 | equipment/shield.png | icon_armor5__1084024610.png |
 | equipment/accessory.png | icon_jewelry5__721088251.png |
 | equipment/weapon.png | icon_weapon5__615158043.png |
+| resources/opus-pearl.png | item_icon_forge__557622795.png |
 | resources/ur-token.png | item_icon_chip5__-1559560523.png |
 | resources/temperit-small.png | item_icon_fragment1__-1450902157.png |
 | resources/temperit-medium.png | item_icon_fragment2__-1450902158.png |
@@ -26,7 +27,7 @@ Source: https://github.com/Marcelo-Vian/palmon-survival-pedia/tree/main/assets/i
 
 Source: https://github.com/longchiri/palmon-tool/tree/main/images
 
-- resources/opus-pearl.png: bead.png
+- resources/opus-pearl-framed.png: bead.png
 - resources/ur-token-framed.png: promo.png
 
 Source: https://github.com/Marcelo-Vian/palmon-survival-pedia/tree/main/assets/bosses/apk_forms
@@ -46,3 +47,5 @@ Source: https://github.com/Palmon-tools/palmon-calculator-tools/tree/07a90c0a009
 The manually triggered Pages deployment checks out the pinned source revision and runs scripts/prepare-research-assets.py to copy and verify the referenced PNGs into assets/research. These generated files are included in the deployed artifact, not committed to this repository. For local development, run the script with the path to the source tech_icons directory.
 
 All currently imported core PNGs were verified against the source Git blob hashes.
+
+Research category icons are mapped to the original category sprite paths in the pinned source's techtrees_final.json. Squad 1–4 intentionally share the same source icon.
