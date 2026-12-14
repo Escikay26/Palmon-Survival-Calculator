@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -45,6 +46,23 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: "."
+
+      - name: Wait for Pages artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          for attempt in {1..12}; do
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length') || count=0
+            if [[ "$count" =~ ^[0-9]+$ ]] && (( count > 0 )); then
+              echo "Pages artifact is visible through the API."
+              exit 0
+            fi
+            echo "Artifact metadata not visible yet (attempt $attempt/12)."
+            sleep 5
+          done
+          echo "::error::Pages artifact metadata did not become available."
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment
