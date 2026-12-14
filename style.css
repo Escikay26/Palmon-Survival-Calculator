@@ -14211,3 +14211,23 @@ html[data-theme="dark"] #page-optimizer .optimizer-direction.down { color: #ffab
 @media (max-width: 480px) {
   #page-optimizer .optimizer-results-table .optimizer-change-cell { width: 44px; padding: 8px 4px; }
 }
+
+/* Original local game artwork. Keep labels readable without images. */
+.game-resource-icon{display:inline-block;width:24px;height:24px;object-fit:contain;vertical-align:middle;flex-shrink:0}
+.game-equipment-icon{display:block;width:40px;height:40px;object-fit:contain;flex-shrink:0}
+.game-equipment-icon-picker{width:64px;height:64px}
+.game-equipment-icon-editor{width:56px;height:56px}
+#page-equipment .equipment-picker-symbol{width:72px;height:72px;background:var(--surface-soft);border-color:var(--border)}
+#page-equipment .equipment-row-art{display:flex;flex-direction:column;align-items:center;gap:3px}
+#page-equipment .equipment-inventory-row{grid-template-columns:46px minmax(0,1fr) auto 12px}
+#page-equipment .equipment-row-art .equipment-rarity{font-size:9px}
+#page-equipment .equipment-temperit-input .game-resource-icon{width:20px;height:20px}
+#page-boss-palmon .boss-progress-card{position:relative;isolation:isolate;overflow:hidden;border-top-color:var(--boss-art-accent,var(--primary))}
+#page-boss-palmon .boss-art-water{--boss-art-accent:#619ce0}
+#page-boss-palmon .boss-art-fire{--boss-art-accent:#e98269}
+#page-boss-palmon .boss-art-earth{--boss-art-accent:#52a77c}
+#page-boss-palmon .boss-art-electric{--boss-art-accent:#d1a342}
+#page-boss-palmon .boss-watermark{position:absolute;right:10px;top:-12px;width:min(48%,280px);height:185px;object-fit:contain;object-position:right top;filter:grayscale(1);opacity:.16;pointer-events:none;z-index:-1;mask-image:linear-gradient(to bottom,#000 45%,transparent 100%)}
+html[data-theme="dark"] #page-boss-palmon .boss-watermark{opacity:.23;filter:grayscale(1) brightness(1.25)}
+#page-boss-palmon .boss-progress-card .boss-card-header{min-height:75px}
+@media(max-width:480px){#page-boss-palmon .boss-watermark{width:48%;height:130px;right:4px;top:0}#page-boss-palmon .boss-progress-card .boss-card-header{min-height:64px}#page-equipment .equipment-inventory-row{grid-template-columns:38px minmax(0,1fr) auto 10px}#page-equipment .equipment-row-art .game-equipment-icon{width:34px;height:34px}}
