@@ -2188,6 +2188,13 @@ function getTreeLayers(
 // TREE NODE
 // =============================
 
+// The deployment copies the exact source icons identified by the game data.
+function researchNodeArtwork(node) {
+  const name=String(node.icon||"").split("/").pop();
+  return /^[a-zA-Z0-9_-]+$/.test(name)?`<img class="research-node-art" src="./assets/research/${name}.png" alt="" width="28" height="28" loading="lazy">`:"";
+}
+const researchResourceArtwork={Lumber:"lumber",Steel:"steel",Electricity:"electricity",Gold:"gold",TriumphBadge:"vs-token"};
+
 function renderTreeNode(
   node
 ) {
@@ -2261,7 +2268,8 @@ function renderTreeNode(
       </div>
 
 
-      <h3>
+      <h3 class="research-node-title">
+        ${researchNodeArtwork(node)}
         ${escapeHTML(
           node.name
         )}
@@ -3254,7 +3262,7 @@ function renderResearchPlanning(tree) {
     }
   }
   return `<section class="shared-planner"><div class="build-mode-toggle"><button type="button" class="build-mode-button ${!planning?"active":""}" data-research-view="current">Current Progress</button><button type="button" class="build-mode-button ${planning?"active":""}" data-research-view="plan">Upgrade Plan</button></div>
-  ${planning?`<p>${changed} changed nodes across all trees. Costs are raw totals before speed bonuses or discounts.</p><div class="shared-plan-actions"><button data-research-reset-plan>Reset Plan</button><button data-research-complete>Mark as Completed</button></div><div class="hub-resource-grid">${Object.entries(costs).map(([name,value])=>`<div class="hub-resource"><span>${escapeHTML(name)}</span><strong>${Number(value).toLocaleString("en-US")}</strong></div>`).join("")}<div class="hub-resource"><span>Base research time (hours)</span><strong>${(seconds/3600).toFixed(1)}</strong></div></div>`:""}</section>`;
+  ${planning?`<p>${changed} changed nodes across all trees. Costs are raw totals before speed bonuses or discounts.</p><div class="shared-plan-actions"><button data-research-reset-plan>Reset Plan</button><button data-research-complete>Mark as Completed</button></div><div class="hub-resource-grid">${Object.entries(costs).map(([name,value])=>`<div class="hub-resource"><span>${researchResourceArtwork[name]?`<img class="game-resource-icon" src="./assets/resources/${researchResourceArtwork[name]}.png" alt=""> `:""}${escapeHTML(name)}</span><strong>${Number(value).toLocaleString("en-US")}</strong></div>`).join("")}<div class="hub-resource"><span>Base research time (hours)</span><strong>${(seconds/3600).toFixed(1)}</strong></div></div>`:""}</section>`;
 }
 function render() {
 
