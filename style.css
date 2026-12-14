@@ -14244,3 +14244,45 @@ html[data-theme="dark"] #page-boss-palmon .boss-watermark{opacity:.23;filter:gra
 html[data-theme="dark"] #page-research .research-tree-button.complete:not(.active){color:#9ce8bd;border-color:#65b88b;background:#17392e}
 html[data-theme="dark"] #page-research .research-tree-button.complete:not(.active) small{color:#a6d9bb}
 @media(max-width:480px){#page-research .research-tree-art{width:38px;height:38px;flex-basis:38px}#page-research .research-tree-button small{margin-left:47px}}
+
+
+/* Asset-first dashboard: original game artwork, with compact mobile layouts. */
+#page-overview .hub-resource .game-resource-icon{display:block;width:60px;height:60px;margin-bottom:8px}
+#page-overview .hub-tool{justify-content:flex-start;min-height:120px;gap:14px}
+#page-overview .hub-tool::before{content:"";width:76px;height:76px;flex:0 0 76px;background:var(--hub-art) center/contain no-repeat}
+#page-overview .hub-tool[data-page="achievements"]{--hub-art:url("./assets/resources/ur-token.png")}
+#page-overview .hub-tool[data-page="equipment"]{--hub-art:url("./assets/equipment/weapon.png")}
+#page-overview .hub-tool[data-page="boss-palmon"]{--hub-art:url("./assets/bosses/flapnir.png")}
+#page-overview .hub-tool[data-page="research"]{--hub-art:url("./assets/research/researchcenters_pic_701.png")}
+#page-overview .hub-tool[data-page="optimizer"]{--hub-art:url("./assets/resources/opus-pearl.png")}
+#page-overview .hub-tool>span:first-child{flex:1;min-width:0}
+#page-achievements .game-resource-icon,#page-optimizer .game-resource-icon,#page-boss-palmon .game-resource-icon,#page-equipment .game-resource-icon{width:44px;height:44px}
+#page-achievements .summary-label,#page-optimizer .opt-fields label>span{display:flex;align-items:center;gap:9px;min-width:0}
+#page-equipment .equipment-temperit-input .game-resource-icon{width:36px;height:36px}
+#page-equipment .equipment-inventory-row{grid-template-columns:68px minmax(0,1fr) auto 12px}
+#page-equipment .equipment-row-art .game-equipment-icon{width:64px;height:64px}
+#page-equipment .game-equipment-icon-editor{width:84px;height:84px}
+#page-equipment .equipment-picker-symbol{width:min(100%,100px);height:auto;aspect-ratio:1}
+#page-equipment .game-equipment-icon-picker{width:90%;height:90%}
+#page-boss-palmon .boss-selector-button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:112px}
+#page-boss-palmon .boss-selector-button::before{content:"";width:80px;height:80px;background:var(--boss-selector-art) center/contain no-repeat}
+#page-boss-palmon [data-boss-id="flapnir"]{--boss-selector-art:url("./assets/bosses/flapnir.png")}
+#page-boss-palmon [data-boss-id="oinkohm"]{--boss-selector-art:url("./assets/bosses/oinkohm.png")}
+#page-boss-palmon [data-boss-id="inkuisitor"]{--boss-selector-art:url("./assets/bosses/inkuisitor.png")}
+#page-boss-palmon [data-boss-id="bogolem"]{--boss-selector-art:url("./assets/bosses/bogolem.png")}
+#page-boss-palmon .boss-watermark,html[data-theme="dark"] #page-boss-palmon .boss-watermark{width:min(48%,260px);height:156px;top:8px;right:12px;filter:none;opacity:1;mask-image:none}
+#page-boss-palmon .boss-progress-card .boss-card-header{min-height:156px;padding-right:48%;align-items:center}
+@media(max-width:480px){
+  #page-overview .hub-resource .game-resource-icon{width:48px;height:48px}
+  #page-overview .hub-tool{min-height:96px;gap:10px}
+  #page-overview .hub-tool::before{width:60px;height:60px;flex-basis:60px}
+  #page-achievements .game-resource-icon,#page-optimizer .game-resource-icon,#page-boss-palmon .game-resource-icon,#page-equipment .game-resource-icon{width:36px;height:36px}
+  #page-equipment .equipment-inventory-row{grid-template-columns:52px minmax(0,1fr) auto 10px;gap:6px}
+  #page-equipment .equipment-row-art .game-equipment-icon{width:48px;height:48px}
+  #page-equipment .game-equipment-icon-editor{width:64px;height:64px}
+  #page-boss-palmon .boss-selector{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #page-boss-palmon .boss-selector-button{min-height:96px;padding:8px}
+  #page-boss-palmon .boss-selector-button::before{width:64px;height:64px}
+  #page-boss-palmon .boss-watermark,html[data-theme="dark"] #page-boss-palmon .boss-watermark{height:118px;right:4px}
+  #page-boss-palmon .boss-progress-card .boss-card-header{min-height:118px}
+}
