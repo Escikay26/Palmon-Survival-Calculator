@@ -509,8 +509,9 @@ function renderProgressControls(
 ) {
   return `
     <section
-      class="boss-card boss-progress-card"
+      class="boss-card boss-progress-card boss-art-${boss.element.toLowerCase()}"
     >
+      ${["flapnir","oinkohm","inkuisitor","bogolem"].includes(boss.id)?`<img class="boss-watermark" src="./assets/bosses/${boss.id}.png" alt="" aria-hidden="true">`:""}
       <div class="boss-card-header">
         <div>
           <span
@@ -631,7 +632,7 @@ function renderResourceSummary(
     <section class="boss-resource-grid">
       <div class="boss-resource-card">
         <span>
-          Next Ascension Upgrade
+          <img class="game-resource-icon" src="./assets/resources/titan-seal.png" alt=""> Next Ascension Upgrade
         </span>
 
         <strong>
@@ -651,7 +652,7 @@ function renderResourceSummary(
 
       <div class="boss-resource-card">
         <span>
-          Next Skill Upgrade
+          <img class="game-resource-icon" src="./assets/resources/bloomstone.png" alt=""> Next Skill Upgrade
         </span>
 
         <strong>
