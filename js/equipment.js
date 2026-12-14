@@ -1567,7 +1567,7 @@ function renderItemCard(item) {
   return `
     <article class="equipment-card expanded equipment-focused-editor" data-equipment-instance="${item.instanceId}">
       <div class="equipment-card-header">
-        <div><div class="equipment-card-title-row"><span class="equipment-rarity equipment-rarity-ur">UR</span><h4>${displayName}</h4></div>
+        <div><div class="equipment-card-title-row">${equipmentArtwork(definition.category,"editor")}<span class="equipment-rarity equipment-rarity-ur">UR</span><h4>${displayName}</h4></div>
           <p>Enhancement Lv${item.enhancementLevel} · ${getEquipmentAscensionLabel(equipmentData, item.ascensionLevel)}</p></div>
         <div class="equipment-card-actions">
           <button type="button" class="equipment-card-action" data-equipment-toggle="${item.instanceId}">Close</button>
@@ -1721,7 +1721,7 @@ function renderInventoryRow(item) {
   return `
     <button type="button" class="equipment-inventory-row ${selected ? "selected" : ""} ${changed ? "changed" : ""}"
       data-equipment-select="${item.instanceId}" aria-expanded="${selected}" aria-controls="equipment-selected-editor">
-      <span class="equipment-row-rarity equipment-rarity equipment-rarity-${definition.rarity.toLowerCase()}">${definition.rarity}</span>
+      <span class="equipment-row-art">${equipmentArtwork(definition.category)}<span class="equipment-row-rarity equipment-rarity equipment-rarity-${definition.rarity.toLowerCase()}">${definition.rarity}</span></span>
       <span class="equipment-row-name"><strong>${getItemDisplayName(item)}</strong><small>Enhancement Lv. ${level}</small></span>
       <span class="equipment-row-ascension"><small>Ascension</small><strong>${base && base.ascensionLevel !== item.ascensionLevel ? baseAscension + " → " : ""}${ascension}</strong></span>
       <span class="equipment-row-arrow" aria-hidden="true">${selected ? "−" : "›"}</span>
@@ -1729,12 +1729,11 @@ function renderInventoryRow(item) {
 }
 
 // Neutral, locally defined symbols; replace with permitted game assets later.
-const equipmentPickerSymbols = {
-  weapon: '<path d="M5 19 18 6M13 5l6-2 2 6M4 20l3-1-2-2z"/>',
-  shield: '<path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6z"/>',
-  accessory: '<path d="m12 3 7 6-7 12L5 9zM5 9h14M9 9l3 12 3-12"/>',
-  headgear: '<path d="M3 9 6 5l6 3 6-3 3 4-2 9-7 3-7-3zM6 12l4 2m4 0 4-2"/>'
-};
+// Original UR artwork, stored locally.
+function equipmentArtwork(category, size="small") {
+  return ["weapon","shield","accessory","headgear"].includes(category)
+    ? `<img class="game-equipment-icon game-equipment-icon-${size}" src="./assets/equipment/${category}.png" alt="" aria-hidden="true">` : "";
+}
 
 function renderEquipmentPicker() {
   if (!equipmentPickerOpen || buildMode !== "unlimited") return "";
@@ -1743,7 +1742,7 @@ function renderEquipmentPicker() {
     if (!item) return "";
     const count = items.filter(entry => entry.equipmentId === item.id).length;
     return `<button type="button" class="equipment-picker-option" data-equipment-add-id="${item.id}">
-      <span class="equipment-picker-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${equipmentPickerSymbols[category.id] || '<circle cx="12" cy="12" r="8"/>'}</svg></span>
+      <span class="equipment-picker-symbol" aria-hidden="true">${equipmentArtwork(category.id,"picker")}</span>
       <strong>${item.name}</strong><small>${category.name} · ${count} owned</small>
     </button>`;
   }).join("");
@@ -1872,7 +1871,7 @@ function render() {
         <div class="summary-card equipment-temperit-card">
 
           <span class="summary-label">
-            Owned Temperit
+            <img class="game-resource-icon" src="./assets/resources/temperit-large.png" alt=""> Owned Temperit
           </span>
 
           <div class="equipment-temperit-grid">
@@ -1887,7 +1886,7 @@ function render() {
                   ([type, label]) => `
                     <label class="equipment-temperit-input">
                       <span>
-                        ${label}
+                        <img class="game-resource-icon" src="./assets/resources/temperit-${type}.png" alt=""> ${label}
                         <small>
                           +${formatNumber(
                             getTemperitXpValue(
@@ -1971,7 +1970,7 @@ function render() {
         <label class="summary-card token-input-card">
 
           <span class="summary-label">
-            Owned Opus Pearls
+            <img class="game-resource-icon" src="./assets/resources/opus-pearl.png" alt=""> Owned Opus Pearls
           </span>
 
           <input
