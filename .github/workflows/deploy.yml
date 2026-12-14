@@ -24,6 +24,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Checkout pinned research artwork
+        uses: actions/checkout@v5
+        with:
+          repository: Palmon-tools/palmon-calculator-tools
+          ref: 07a90c0a0099a4ae05fd726c93f4846446f8b0b0
+          path: .research-artwork-source
+          persist-credentials: false
+          sparse-checkout: tech_icons
+
+      - name: Copy and verify required research icons
+        run: |
+          python3 scripts/prepare-research-assets.py .research-artwork-source/tech_icons
+          rm -rf .research-artwork-source
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
